@@ -58,6 +58,13 @@ add_action('plugins_loaded', static function () {
     }
 });
 
+// Guarantee the webhook REST route exists regardless of bootstrap ordering.
+add_action('rest_api_init', static function () {
+    if (class_exists(\Puleeno\NhanhVn\Syncer\Plugin::class)) {
+        \Puleeno\NhanhVn\Syncer\Plugin::instance()->webhookController()->register_routes();
+    }
+}, 20);
+
 register_activation_hook(__FILE__, static function () {
     if (class_exists(\Puleeno\NhanhVn\Syncer\Plugin::class)) {
         \Puleeno\NhanhVn\Syncer\Plugin::activate();

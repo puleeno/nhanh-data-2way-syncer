@@ -9,6 +9,9 @@ class Settings
     /** @var SettingsService */
     private $settingsService;
 
+    /** @var bool */
+    private static $registered = false;
+
     public function __construct(SettingsService $settingsService)
     {
         $this->settingsService = $settingsService;
@@ -16,6 +19,11 @@ class Settings
 
     public function register(): void
     {
+        if (self::$registered) {
+            return;
+        }
+        self::$registered = true;
+
         add_action('admin_post_nhanh_syncer_save_settings', [$this, 'save']);
         add_action('admin_post_nhanh_syncer_test_connection', [$this, 'test_connection']);
         add_action('admin_post_nhanh_syncer_oauth_authorize', [$this, 'oauth_authorize']);

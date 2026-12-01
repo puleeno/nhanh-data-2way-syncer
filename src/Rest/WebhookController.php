@@ -7,6 +7,9 @@ use Puleeno\NhanhVn\Syncer\Webhook\WebhookDispatcher;
 
 class WebhookController
 {
+    /** @var bool */
+    private static $routesRegistered = false;
+
     public const NAMESPACE = 'nhanh-syncer/v1';
 
     /** @var SettingsService */
@@ -19,12 +22,16 @@ class WebhookController
 
     public function register(): void
     {
-        add_action('rest_api_init', [$this, 'register_routes']);
+        // Registered directly (not deferred) so the route exists even when the
+        // plugin boots after rest_api_init has already fired.
+        add_action('rest_api_init', [$this, 'register_routes'], 20);
     }
 
     public function register_routes(): void
     {
         if (!function_exists('register_rest_route')) return;
+        if (self::$routesRegistered) return;
+        self::$routesRegistered = true;
         register_rest_route(self::NAMESPACE, '/webhook', [
             'methods' => 'POST',
             'callback' => [$this, 'handle'],
@@ -39,6 +46,9 @@ class WebhookController
     public function handle($request)
     {
         $settings = $this->settingsService->all();
+
+        // Nhanh requires HTTP 200 for every accepted callback; anything else is
+        // treated as a failure and retried up to 3 times.
         if (empty($settings['webhook_active'])) {
             return $this->response(['ok' => false, 'error' => 'webhook_disabled'], 403);
         }
@@ -48,9 +58,18 @@ class WebhookController
             return $this->response(['ok' => false, 'error' => 'invalid_signature'], 401);
         }
 
+        // A payload without an `event` (e.g. a bare connectivity probe) is still
+        // acknowledged with 200 so Nhanh does not schedule a retry.
+        if (empty($payload['event'])) {
+            return $this->response(['ok' => true, 'ignored' => true, 'reason' => 'missing_event']);
+        }
+
         $dispatcher = new WebhookDispatcher($settings);
         $result = $dispatcher->dispatch(is_array($payload) ? $payload : []);
-        return $this->response($result, !empty($result['ok']) ? 200 : 202);
+
+        // Always 200 once the payload is authenticated: per spec, non-200 makes
+        // Nhanh retry and lowers this app's priority.
+        return $this->response($result, 200);
     }
 
     /** @return array<string,mixed> */
@@ -76,12 +95,38 @@ class WebhookController
         $secret = isset($settings['webhook_secret']) ? (string) $settings['webhook_secret'] : '';
         if ($secret === '') return true; // no secret configured => accept
 
+        // Spec (webhook/1.setup.md): Nhanh sends the "Webhooks verify token" you
+        // configured in the app as the `Authorization` header.
         $provided = '';
         if (is_object($request) && method_exists($request, 'get_header')) {
-            $provided = (string) ($request->get_header('x-nhanh-secret') ?: $request->get_header('x-webhook-secret') ?: '');
+            $provided = (string) ($request->get_header('authorization') ?: '');
         }
-        if ($provided === '' && isset($_SERVER['HTTP_X_NHANH_SECRET'])) $provided = (string) $_SERVER['HTTP_X_NHANH_SECRET'];
-        if ($provided !== '' && hash_equals($secret, $provided)) return true;
+        if ($provided === '' && isset($_SERVER['HTTP_AUTHORIZATION'])) {
+            $provided = (string) $_SERVER['HTTP_AUTHORIZATION'];
+        }
+        if ($provided === '' && isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+            $provided = (string) $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        }
+        // Some hosts strip Authorization; fall back to the legacy custom headers.
+        if ($provided === '') {
+            if (is_object($request) && method_exists($request, 'get_header')) {
+                $provided = (string) ($request->get_header('x-nhanh-secret') ?: $request->get_header('x-webhook-secret') ?: '');
+            }
+            if ($provided === '' && isset($_SERVER['HTTP_X_NHANH_SECRET'])) {
+                $provided = (string) $_SERVER['HTTP_X_NHANH_SECRET'];
+            }
+        }
+
+        if ($provided !== '') {
+            // Accept both the raw token and a "Bearer <token>" form.
+            $candidates = [$provided];
+            if (stripos($provided, 'bearer ') === 0) {
+                $candidates[] = trim(substr($provided, 7));
+            }
+            foreach ($candidates as $candidate) {
+                if (hash_equals($secret, (string) $candidate)) return true;
+            }
+        }
 
         // optional HMAC over raw body
         $sig = '';
