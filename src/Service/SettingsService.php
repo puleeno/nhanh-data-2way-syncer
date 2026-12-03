@@ -77,6 +77,7 @@ class SettingsService
         $sync_term_names = $flag('sync_term_names', 0);
         $import_images = $flag('import_images', 1);
         $detailed_import_logging = $flag('detailed_import_logging', 1);
+        $auto_order_sync_enabled = $flag('auto_order_sync_enabled', 1);
 
         $import_post_status = isset($input['import_post_status']) && $input['import_post_status'] !== ''
             ? sanitize_key((string) $input['import_post_status'])
@@ -146,6 +147,10 @@ class SettingsService
             'import_max_per_run' => $import_max_per_run,
             'import_max_seconds' => $import_max_seconds,
             'detailed_import_logging' => $detailed_import_logging,
+            'auto_order_sync_enabled' => $auto_order_sync_enabled,
+            'order_sync_interval_minutes' => max(3, intval($input['order_sync_interval_minutes'] ?? 15)),
+            'order_import_max_per_run' => $clamp('order_import_max_per_run', 0, 0, 500),
+            'order_import_max_seconds' => max(10, min(3600, intval($input['order_import_max_seconds'] ?? 300))),
             'ui_mode' => $ui_mode,
             'products_per_page_compact' => $clamp('products_per_page_compact', 20, 5, 100),
             'products_per_page_advanced' => $clamp('products_per_page_advanced', 100, 20, 500),

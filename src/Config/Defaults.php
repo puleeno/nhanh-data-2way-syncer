@@ -37,6 +37,11 @@ class Defaults
             'import_images' => 1,
             'import_max_per_run' => 0,
             'import_max_seconds' => 600,
+            // Order import settings
+            'auto_order_sync_enabled' => 1,
+            'order_sync_interval_minutes' => 15,
+            'order_import_max_per_run' => 0,
+            'order_import_max_seconds' => 300,
             // Detailed per-item audit logging (categories/products/images/publish status)
             'detailed_import_logging' => 1,
             // UI/performance modes for catalogs with many products/variations/orders.

@@ -55,6 +55,9 @@ class Plugin
         // Register the WP cron hook that runs the Nhanh -> WooCommerce import.
         add_action(SyncCronService::HOOK, [$this, 'run_import_job']);
         add_action(SyncCronService::HOOK . '_once', [$this, 'run_import_job']);
+        // Register order import cron hook
+        add_action(SyncCronService::ORDER_HOOK, [$this, 'run_order_import_job']);
+        add_action(SyncCronService::ORDER_HOOK . '_once', [$this, 'run_order_import_job']);
         // Reschedule when settings change (auto sync / interval).
         add_action('nhanh_syncer_settings_saved', [$this, 'reschedule_cron'], 10, 1);
 
@@ -82,6 +85,16 @@ class Plugin
         $settings = $this->settingsService()->all();
         $cron = new SyncCronService(new \Puleeno\NhanhVn\Syncer\Database\JobRepository());
         $cron->dispatchNow($settings);
+    }
+
+    /**
+     * WP cron callback — runs the Nhanh -> WooCommerce ORDER import job.
+     */
+    public function run_order_import_job(): void
+    {
+        $settings = $this->settingsService()->all();
+        $cron = new SyncCronService(new \Puleeno\NhanhVn\Syncer\Database\JobRepository());
+        $cron->dispatchOrderImportNow($settings);
     }
 
     /**

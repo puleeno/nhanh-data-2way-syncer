@@ -47,4 +47,34 @@ class OrderMapRepository
 
         return ['total' => $total, 'synced' => $synced, 'pending' => $pending, 'failed' => $failed];
     }
+
+    /**
+     * Find order mapping by Nhanh order ID.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function findByNhanhOrderId(string $nhanhOrderId): ?array
+    {
+        global $wpdb;
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$this->table()} WHERE nhanh_order_id = %s",
+            $nhanhOrderId
+        ), ARRAY_A);
+        return $row ?: null;
+    }
+
+    /**
+     * Find order mapping by WC order ID.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function findByWcOrderId(int $wcOrderId): ?array
+    {
+        global $wpdb;
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$this->table()} WHERE wc_order_id = %d",
+            $wcOrderId
+        ), ARRAY_A);
+        return $row ?: null;
+    }
 }

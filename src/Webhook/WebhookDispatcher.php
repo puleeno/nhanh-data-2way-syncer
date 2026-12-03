@@ -3,6 +3,9 @@
 namespace Puleeno\NhanhVn\Syncer\Webhook;
 
 use Puleeno\NhanhVn\Syncer\Webhook\Handler\InventoryChangeHandler;
+use Puleeno\NhanhVn\Syncer\Webhook\Handler\OrderAddHandler;
+use Puleeno\NhanhVn\Syncer\Webhook\Handler\OrderDeleteHandler;
+use Puleeno\NhanhVn\Syncer\Webhook\Handler\OrderUpdateHandler;
 use Puleeno\NhanhVn\Syncer\Webhook\Handler\ProductAddHandler;
 use Puleeno\NhanhVn\Syncer\Webhook\Handler\ProductDeleteHandler;
 use Puleeno\NhanhVn\Syncer\Webhook\Handler\ProductUpdateHandler;
@@ -24,6 +27,9 @@ class WebhookDispatcher
             'productUpdate' => new ProductUpdateHandler($settings),
             'productDelete' => new ProductDeleteHandler($settings),
             'inventoryChange' => new InventoryChangeHandler($settings),
+            'orderAdd' => new OrderAddHandler($settings),
+            'orderUpdate' => new OrderUpdateHandler($settings),
+            'orderDelete' => new OrderDeleteHandler($settings),
         ];
     }
 

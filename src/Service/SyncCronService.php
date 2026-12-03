@@ -3,6 +3,7 @@
 namespace Puleeno\NhanhVn\Syncer\Service;
 
 use Puleeno\NhanhVn\Syncer\Database\JobRepository;
+use Puleeno\NhanhVn\Syncer\Service\OrderImportService;
 
 /**
  * WP Cron glue for Nhanh Data 2-Way Syncer imports.
@@ -18,9 +19,10 @@ use Puleeno\NhanhVn\Syncer\Database\JobRepository;
 class SyncCronService
 {
     public const HOOK = 'nhanh_syncer_run_import';
+    public const ORDER_HOOK = 'nhanh_syncer_run_order_import';
 
-/** A running job older than this is treated as crashed and reclaimed. */
-public const STALE_JOB_SECONDS = 900;
+    /** A running job older than this is treated as crashed and reclaimed. */
+    public const STALE_JOB_SECONDS = 900;
 
     /** @var JobRepository */
     private $jobs;
@@ -42,6 +44,14 @@ public const STALE_JOB_SECONDS = 900;
             return;
         }
         $this->scheduleRecurring($interval);
+
+        // Also schedule order import if enabled
+        $orderInterval = $this->resolveOrderInterval($settings);
+        if ($orderInterval > 0 && !empty($settings['auto_order_sync_enabled'])) {
+            $this->scheduleOrderRecurring($orderInterval);
+        } else {
+            $this->clearOrderCron();
+        }
     }
 
     /**
@@ -50,6 +60,7 @@ public const STALE_JOB_SECONDS = 900;
     public function deactivate(): void
     {
         $this->clearCron();
+        $this->clearOrderCron();
     }
 
     /**
@@ -60,9 +71,16 @@ public const STALE_JOB_SECONDS = 900;
         $interval = $this->resolveInterval($settings);
         if ($interval <= 0 || empty($settings['auto_sync_enabled'])) {
             $this->clearCron();
-            return;
+        } else {
+            $this->scheduleRecurring($interval);
         }
-        $this->scheduleRecurring($interval);
+
+        $orderInterval = $this->resolveOrderInterval($settings);
+        if ($orderInterval > 0 && !empty($settings['auto_order_sync_enabled'])) {
+            $this->scheduleOrderRecurring($orderInterval);
+        } else {
+            $this->clearOrderCron();
+        }
     }
 
     /**
@@ -74,6 +92,19 @@ public const STALE_JOB_SECONDS = 900;
         if (function_exists('wp_schedule_single_event')) {
             wp_clear_scheduled_hook(self::HOOK . '_once');
             wp_schedule_single_event($timestamp, self::HOOK . '_once');
+        }
+        return $timestamp;
+    }
+
+    /**
+     * Schedule an immediate one-shot order import.
+     */
+    public function runOrderImportImmediately(): int
+    {
+        $timestamp = time();
+        if (function_exists('wp_schedule_single_event')) {
+            wp_clear_scheduled_hook(self::ORDER_HOOK . '_once');
+            wp_schedule_single_event($timestamp, self::ORDER_HOOK . '_once');
         }
         return $timestamp;
     }
@@ -117,6 +148,40 @@ public const STALE_JOB_SECONDS = 900;
         return $import->run(['trigger' => 'manual']);
     }
 
+    /**
+     * Dispatch the order import service now.
+     *
+     * @return array<string,mixed>
+     */
+    public function dispatchOrderImportNow(array $settings = []): array
+    {
+        $settings = $settings ?: $this->settings();
+        $orderInterval = $this->resolveOrderInterval($settings);
+        if ($orderInterval <= 0) {
+            return ['ok' => false, 'error' => 'auto_order_sync_disabled'];
+        }
+
+        $staleBefore = gmdate('Y-m-d H:i:s', time() - self::STALE_JOB_SECONDS);
+        foreach ($this->jobs->recent(5) as $job) {
+            if ($job['job_type'] !== 'order_import' || $job['status'] !== 'running') {
+                continue;
+            }
+            $startedAt = (string) ($job['started_at'] ?? '');
+            if ($startedAt !== '' && $startedAt < $staleBefore) {
+                $this->jobs->finish((int) $job['id'], 'failed', 0, 0, 0, ['error' => 'stale_running_job_reclaimed']);
+                continue;
+            }
+            return ['ok' => false, 'error' => 'already_running'];
+        }
+
+        $import = new OrderImportService(
+            $this->jobs,
+            new \Puleeno\NhanhVn\Syncer\Database\OrderMapRepository()
+        );
+
+        return $import->run(['trigger' => 'manual']);
+    }
+
     // ---------------------------------------------------------------
     // Internal helpers
     // ---------------------------------------------------------------
@@ -127,6 +192,19 @@ public const STALE_JOB_SECONDS = 900;
     private function resolveInterval(array $settings): int
     {
         $interval = $settings['sync_interval_minutes'] ?? 0;
+        if (!is_numeric($interval)) {
+            return 0;
+        }
+        $interval = (int) $interval;
+        return $interval >= 3 ? $interval : 0;
+    }
+
+    /**
+     * @param array<string,mixed> $settings
+     */
+    private function resolveOrderInterval(array $settings): int
+    {
+        $interval = $settings['order_sync_interval_minutes'] ?? 0;
         if (!is_numeric($interval)) {
             return 0;
         }
@@ -145,10 +223,28 @@ public const STALE_JOB_SECONDS = 900;
         wp_schedule_event($timestamp, $recurrence, self::HOOK);
     }
 
+    private function scheduleOrderRecurring(int $intervalMinutes): void
+    {
+        if (!function_exists('wp_schedule_event')) {
+            return;
+        }
+        $timestamp = time();
+        wp_clear_scheduled_hook(self::ORDER_HOOK);
+        $recurrence = $this->recurrenceIdentifier($intervalMinutes);
+        wp_schedule_event($timestamp, $recurrence, self::ORDER_HOOK);
+    }
+
     private function clearCron(): void
     {
         if (function_exists('wp_clear_scheduled_hook')) {
             wp_clear_scheduled_hook(self::HOOK);
+        }
+    }
+
+    private function clearOrderCron(): void
+    {
+        if (function_exists('wp_clear_scheduled_hook')) {
+            wp_clear_scheduled_hook(self::ORDER_HOOK);
         }
     }
 

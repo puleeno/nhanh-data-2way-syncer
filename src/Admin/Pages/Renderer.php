@@ -761,19 +761,25 @@ class Renderer
         }
         echo '</div></section>';
 
-        echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-rss"></span> Webhook & Đồng Bộ Tự Động</h3></div><div class="nhanh-form-grid">';
+        echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-rss"></span> Webhook & Đồng Bộ Tự Động (Sản Phẩm)</h3></div><div class="nhanh-form-grid">';
         $this->field_text('webhook_url', 'Webhook URL (endpoint nhận sự kiện)', $settings['webhook_url'] ?? '', 'text', false, 'full');
         $this->field_text('webhook_secret', 'Webhook Secret', $settings['webhook_secret'] ?? '', 'text');
-        $this->field_text('sync_interval_minutes', 'Chu kỳ đồng bộ (phút)', (string)($settings['sync_interval_minutes'] ?? 15), 'number');
+        $this->field_text('sync_interval_minutes', 'Chu kỳ đồng bộ sản phẩm (phút)', (string)($settings['sync_interval_minutes'] ?? 15), 'number');
         $this->field_text('safety_stock_buffer', 'Safety stock buffer', (string)($settings['safety_stock_buffer'] ?? 2), 'number');
         $brandTaxDefault = $this->taxonomyResolver ? $this->taxonomyResolver->brandTaxonomy() : 'product_brand';
         $this->field_text('brand_taxonomy', 'Taxonomy thương hiệu WooCommerce (mặc định: product_brand)', $settings['brand_taxonomy'] ?? $brandTaxDefault, 'text', true, 'full');
         echo '</div><div class="nhanh-checks">';
         $this->field_check('webhook_active', 'Kích hoạt webhook thời gian thực', !empty($settings['webhook_active']));
-        $this->field_check('auto_sync_enabled', 'Bật đồng bộ tự động theo chu kỳ', !empty($settings['auto_sync_enabled']));
+        $this->field_check('auto_sync_enabled', 'Bật đồng bộ sản phẩm tự động theo chu kỳ', !empty($settings['auto_sync_enabled']));
         $this->field_check('auto_price_update', 'Tự động cập nhật giá (Nhanh → Web)', !empty($settings['auto_price_update']));
         $this->field_check('auto_stock_update', 'Tự động cập nhật tồn kho (Nhanh → Web)', !empty($settings['auto_stock_update']));
         $this->field_check('auto_create_missing_web_product', 'Tự tạo sản phẩm web nếu chưa tồn tại', !empty($settings['auto_create_missing_web_product']));
+        echo '</div></section>';
+
+        echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-cart"></span> Webhook & Đồng Bộ Tự Động (Đơn Hàng)</h3></div><div class="nhanh-form-grid">';
+        $this->field_text('order_sync_interval_minutes', 'Chu kỳ đồng bộ đơn hàng (phút)', (string)($settings['order_sync_interval_minutes'] ?? 15), 'number');
+        echo '</div><div class="nhanh-checks">';
+        $this->field_check('auto_order_sync_enabled', 'Bật đồng bộ đơn hàng tự động theo chu kỳ (Nhanh → WooCommerce)', !empty($settings['auto_order_sync_enabled']));
         echo '</div></section>';
 
         echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-admin-appearance"></span> Chế độ Giao Diện & Hiệu Năng (Catalog Lớn)</h3><span class="muted">Compact / Advanced</span></div><div class="nhanh-form-grid">';
@@ -791,7 +797,9 @@ class Renderer
 
         echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-download"></span> Tùy Chọn Import (Nhanh → WooCommerce)</h3><span class="muted">Ảnh · trạng thái · ngân sách mỗi nhịp</span></div><div class="nhanh-form-grid">';
         $this->field_text('import_max_per_run', 'Số sản phẩm tối đa mỗi nhịp', (string)($settings['import_max_per_run'] ?? 100), 'number');
-        $this->field_text('import_max_seconds', 'Ngân sách thời gian mỗi nhịp (giây)', (string)($settings['import_max_seconds'] ?? 600), 'number');
+        $this->field_text('import_max_seconds', 'Ngân sách thời gian sản phẩm mỗi nhịp (giây)', (string)($settings['import_max_seconds'] ?? 600), 'number');
+        $this->field_text('order_import_max_per_run', 'Số đơn hàng tối đa mỗi nhịp', (string)($settings['order_import_max_per_run'] ?? 100), 'number');
+        $this->field_text('order_import_max_seconds', 'Ngân sách thời gian đơn hàng mỗi nhịp (giây)', (string)($settings['order_import_max_seconds'] ?? 300), 'number');
         $importPostStatus = isset($settings['import_post_status']) ? (string) $settings['import_post_status'] : 'draft';
         echo '<div class="nhanh-field"><label for="nhanh_import_post_status">Trạng thái sản phẩm tạo mới</label><select id="nhanh_import_post_status" name="import_post_status"><option value="draft"' . selected($importPostStatus, 'draft', false) . '>Draft (nháp — an toàn khi import lần đầu)</option><option value="publish"' . selected($importPostStatus, 'publish', false) . '>Publish (đăng ngay)</option></select><p class="description">Áp dụng cho sản phẩm mới. Sản phẩm đã có sẽ giữ nguyên trạng thái.</p></div>';
         echo '</div><div class="nhanh-checks">';
