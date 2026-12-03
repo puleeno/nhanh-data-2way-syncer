@@ -162,7 +162,7 @@ class OrderImportService
         $http = (new NhanhClientFactory($this->settings()))->httpService();
 
         $state = get_option('nhan_syncer_order_import_cursor');
-        $next = (is_array($state) && !empty($state['next'])) ? (string) $state['next'] : null;
+        $next = (is_array($state) && !empty($state['next'])) ? $state['next'] : null;
 
         $total = ['scanned' => 0, 'updated' => 0, 'failed' => 0, 'skipped' => 0, 'deferred' => 0];
         $processed = 0;
@@ -234,7 +234,7 @@ class OrderImportService
             }
 
             update_option('nhan_syncer_order_import_cursor', [
-                'next' => (string) $next,
+                'next' => $next,
                 'updated_at' => time(),
             ]);
 

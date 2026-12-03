@@ -300,13 +300,164 @@ class WooBridge
 
     private function sideloadImage(string $url, int $postId): int
     {
-        if (!function_exists('media_sideload_image')) return 0;
-        if (!function_exists('download_url') && defined('ABSPATH')) @include_once ABSPATH . 'wp-admin/includes/file.php';
-        if (!function_exists('media_sideload_image') && defined('ABSPATH')) @include_once ABSPATH . 'wp-admin/includes/media.php';
-        if (!function_exists('wp_read_image_metadata') && defined('ABSPATH')) @include_once ABSPATH . 'wp-admin/includes/image.php';
-        if (!function_exists('media_sideload_image')) return 0;
-        $id = media_sideload_image($url, $postId, null, 'id');
-        return (function_exists('is_wp_error') && is_wp_error($id)) ? 0 : (int) $id;
+        $url = function_exists('esc_url_raw') ? esc_url_raw($url) : $url;
+        if ($url === '' || !preg_match('#^https?://#i', $url)) {
+            return 0;
+        }
+
+        // Download image with cURL
+        $imageData = $this->downloadImageWithCurl($url);
+        if (!$imageData) {
+            return 0;
+        }
+
+        // Determine file extension and MIME type
+        $fileInfo = $this->getImageFileInfo($url, $imageData);
+        if (!$fileInfo) {
+            return 0;
+        }
+
+        // Upload to WordPress media library
+        return $this->uploadImageToMediaLibrary($imageData, $fileInfo, $postId);
+    }
+
+    /**
+     * Download image using cURL with proper headers and timeout
+     */
+    private function downloadImageWithCurl(string $url): ?string
+    {
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; NhanhSyncer/1.0)',
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HTTPHEADER => [
+                'Accept: image/webp,image/apng,image/*,*/*;q=0.8',
+            ],
+        ]);
+
+        $data = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($error || $httpCode !== 200 || empty($data)) {
+            if (function_exists('error_log')) {
+                error_log('[nhanh-syncer] cURL download failed for ' . $url . ': ' . ($error ?: "HTTP $httpCode"));
+            }
+            return null;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Get file extension and MIME type from URL and content
+     */
+    private function getImageFileInfo(string $url, string $data): ?array
+    {
+        // Try to get from URL first
+        $path = parse_url($url, PHP_URL_PATH);
+        $ext = $path ? strtolower(pathinfo($path, PATHINFO_EXTENSION)) : '';
+
+        // Validate extension
+        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+        if (!in_array($ext, $allowedExts, true)) {
+            // Try to detect from content
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime = finfo_buffer($finfo, $data);
+            finfo_close($finfo);
+
+            $mimeToExt = [
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'image/gif' => 'gif',
+            ];
+            $ext = $mimeToExt[$mime] ?? 'jpg';
+        }
+
+        $mimeTypes = [
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+        ];
+
+        return [
+            'extension' => $ext,
+            'mime_type' => $mimeTypes[$ext] ?? 'image/jpeg',
+            'filename' => 'nhanh-' . md5($url) . '.' . $ext,
+        ];
+    }
+
+    /**
+     * Upload image data to WordPress media library
+     */
+    private function uploadImageToMediaLibrary(string $imageData, array $fileInfo, int $postId): int
+    {
+        if (!function_exists('wp_upload_bits')) {
+            if (defined('ABSPATH')) {
+                @include_once ABSPATH . 'wp-admin/includes/file.php';
+            }
+        }
+        if (!function_exists('wp_insert_attachment')) {
+            if (defined('ABSPATH')) {
+                @include_once ABSPATH . 'wp-admin/includes/media.php';
+            }
+        }
+        if (!function_exists('wp_generate_attachment_metadata')) {
+            if (defined('ABSPATH')) {
+                @include_once ABSPATH . 'wp-admin/includes/image.php';
+            }
+        }
+
+        if (!function_exists('wp_upload_bits') || !function_exists('wp_insert_attachment')) {
+            return 0;
+        }
+
+        // Upload file to uploads directory
+        $upload = wp_upload_bits($fileInfo['filename'], null, $imageData);
+        if (!empty($upload['error'])) {
+            if (function_exists('error_log')) {
+                error_log('[nhanh-syncer] wp_upload_bits failed: ' . $upload['error']);
+            }
+            return 0;
+        }
+
+        $filePath = $upload['file'];
+        $url = $upload['url'];
+
+        // Prepare attachment data
+        $attachment = [
+            'post_mime_type' => $fileInfo['mime_type'],
+            'post_title' => sanitize_file_name(pathinfo($fileInfo['filename'], PATHINFO_FILENAME)),
+            'post_content' => '',
+            'post_status' => 'inherit',
+            'post_parent' => $postId,
+        ];
+
+        // Insert attachment
+        $attachId = wp_insert_attachment($attachment, $filePath, $postId);
+        if (is_wp_error($attachId) || !$attachId) {
+            @unlink($filePath);
+            return 0;
+        }
+
+        // Generate metadata and thumbnails
+        $metadata = wp_generate_attachment_metadata($attachId, $filePath);
+        if (!is_wp_error($metadata)) {
+            wp_update_attachment_metadata($attachId, $metadata);
+        }
+
+        return (int) $attachId;
     }
 
     /**

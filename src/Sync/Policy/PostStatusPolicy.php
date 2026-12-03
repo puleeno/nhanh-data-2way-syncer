@@ -18,12 +18,18 @@ class PostStatusPolicy
      */
     public function resolve(NhanhProduct $p, array $settings, bool $imagesReady = true): string
     {
-        $configured = isset($settings['import_post_status']) ? (string) $settings['import_post_status'] : 'draft';
+        $configured = isset($settings['import_post_status']) ? (string) $settings['import_post_status'] : 'publish';
         if (!in_array($configured, ['publish', 'draft'], true)) {
-            $configured = 'draft';
+            $configured = 'publish';
         }
 
         if ($configured === 'draft') {
+            return 'draft';
+        }
+
+        // If configured to publish but images are enabled and not ready, stay draft
+        $importImages = !empty($settings['import_images']);
+        if ($importImages && !$imagesReady) {
             return 'draft';
         }
 

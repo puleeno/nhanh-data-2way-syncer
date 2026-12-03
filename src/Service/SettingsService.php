@@ -88,7 +88,7 @@ class SettingsService
 
         $max_per_run = isset($input['import_max_per_run']) && $input['import_max_per_run'] !== ''
             ? (int) $input['import_max_per_run']
-            : (isset($existing['import_max_per_run']) ? (int) $existing['import_max_per_run'] : 100);
+            : (isset($existing['import_max_per_run']) ? (int) $existing['import_max_per_run'] : 500);
         $import_max_per_run = max(1, min(500, $max_per_run));
 
         $max_seconds = isset($input['import_max_seconds']) && $input['import_max_seconds'] !== ''

@@ -32,15 +32,15 @@ class Defaults
             // Keep WooCommerce term names when true = false (default). Enable to rename from Nhanh.
             'sync_term_names' => 0,
             // Post status applied to products created by the Nhanh -> Woo import.
-            'import_post_status' => 'draft',
+            'import_post_status' => 'publish',
             // Import performance / scoping knobs.
             'import_images' => 1,
-            'import_max_per_run' => 100,
+            'import_max_per_run' => 500,
             'import_max_seconds' => 600,
             // Order import settings
             'auto_order_sync_enabled' => 1,
             'order_sync_interval_minutes' => 15,
-            'order_import_max_per_run' => 0,
+            'order_import_max_per_run' => 500,
             'order_import_max_seconds' => 300,
             // Detailed per-item audit logging (categories/products/images/publish status)
             'detailed_import_logging' => 1,
