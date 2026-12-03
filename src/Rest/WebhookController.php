@@ -7,9 +7,6 @@ use Puleeno\NhanhVn\Syncer\Webhook\WebhookDispatcher;
 
 class WebhookController
 {
-    /** @var bool */
-    private static $routesRegistered = false;
-
     public const NAMESPACE = 'nhanh-syncer/v1';
 
     /** @var SettingsService */
@@ -30,8 +27,13 @@ class WebhookController
     public function register_routes(): void
     {
         if (!function_exists('register_rest_route')) return;
-        if (self::$routesRegistered) return;
-        self::$routesRegistered = true;
+        $server = function_exists('rest_get_server') ? rest_get_server() : null;
+        if ($server && method_exists($server, 'get_routes')) {
+            $routes = $server->get_routes();
+            if (isset($routes['/' . self::NAMESPACE . '/webhook'])) {
+                return;
+            }
+        }
         register_rest_route(self::NAMESPACE, '/webhook', [
             'methods' => 'POST',
             'callback' => [$this, 'handle'],

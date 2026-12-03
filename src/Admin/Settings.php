@@ -174,6 +174,9 @@ class Settings
             delete_transient($verifyKey);
             $this->redirect_settings(['nhanh_oauth' => 'ok']);
         } catch (\Throwable $e) {
+            if (function_exists('error_log')) {
+                error_log('[nhanh-syncer] OAuth token exchange failed: ' . $e->getMessage());
+            }
             $this->redirect_settings(['nhanh_oauth' => 'error']);
         }
     }
