@@ -223,7 +223,6 @@ class Renderer
         echo '<div class="label">Nhanh.vn API</div>';
         echo '<div class="value ' . ($connected ? 'ok' : 'bad') . '">' . ($connected ? 'Kết nối OK' : 'Chưa kết nối') . '</div>';
         echo '<div class="meta">' . esc_html($settings['business_name'] ?: 'Chưa cấu hình doanh nghiệp') . '</div>';
-        echo '<div class="meta">Độ trễ: <code>' . esc_html((string)($settings['ping_latency_ms'] ?? 0)) . 'ms</code></div>';
         echo '</div>';
         echo '</aside>';
     }
