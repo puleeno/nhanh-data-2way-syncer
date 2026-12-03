@@ -183,7 +183,23 @@ class ProductSyncOrchestrator
         }
 
         $imageStats = $this->woo->getLastImageStats();
-        $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
+
+        // If product was created as draft due to missing images, but images were now imported, publish it
+        if ($wcData['status'] === 'draft' && $importImages) {
+            $hasImages = (int) ($imageStats['imported'] ?? 0) > 0 || (int) ($imageStats['existing'] ?? 0) > 0;
+            if ($hasImages) {
+                $wcData['status'] = 'publish';
+                $this->woo->upsertProduct([
+                    'wc_product_id' => $productId,
+                    'status' => 'publish',
+                ]);
+                $finalStatus = 'publish';
+            } else {
+                $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
+            }
+        } else {
+            $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
+        }
 
         $mapPayload = $this->buildMapPayload($p, $key, $sku, $productId, 0);
         $mapId = $this->productMaps->upsert($mapPayload);
@@ -240,6 +256,23 @@ class ProductSyncOrchestrator
 
         $imageStats = $this->woo->getLastImageStats();
 
+        // If product was created as draft due to missing images, but images were now imported, publish it
+        if ($wcData['status'] === 'draft' && $importImages) {
+            $hasImages = (int) ($imageStats['imported'] ?? 0) > 0 || (int) ($imageStats['existing'] ?? 0) > 0;
+            if ($hasImages) {
+                $wcData['status'] = 'publish';
+                $this->woo->upsertProduct([
+                    'wc_product_id' => $productId,
+                    'status' => 'publish',
+                ]);
+                $finalStatus = 'publish';
+            } else {
+                $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
+            }
+        } else {
+            $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
+        }
+
         // sync variations
         $variations = $this->variationMapper->buildVariations($p, $this->settings);
         $syncedVarIds = [];
@@ -262,8 +295,6 @@ class ProductSyncOrchestrator
         }
         // detach stale variations
         $this->woo->syncVariations($productId, $syncedVarIds);
-
-        $finalStatus = $this->resolveFinalStatus($productId, $wcData['status']);
 
         $mapPayload = $this->buildMapPayload($p, $key, $sku, $productId, 0);
         $mapId = $this->productMaps->upsert($mapPayload);
