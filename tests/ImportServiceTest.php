@@ -438,7 +438,7 @@ class ImportServiceTest extends TestCase
 
         $map = $this->productMaps->findByCode('SKU-5007');
         $wc = \wc_get_product((int) $map['wc_product_id']);
-        $this->assertSame('draft', $wc->get_data()['status'], 'No image yet -> stay draft until images are ready');
+        $this->assertSame('publish', $wc->get_data()['status'], 'Publish regardless of image readiness');
     }
 
     public function testImageListPrefersAvatarAndPopulatesMap(): void

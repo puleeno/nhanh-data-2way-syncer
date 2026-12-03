@@ -41,7 +41,7 @@ Bấm **Authorize** → dán `accessCode` → plugin tự đổi lấy `access_t
 ## 4. Thiết lập cron
 
 Plugin dùng **WP-Cron**: `SyncCronService` đăng ký hook `nhanh_syncer_run_import`
-với recurrence theo `sync_interval_minutes` (mặc định 15 phút).
+với recurrence theo `sync_interval_minutes` (mặc định 3 phút).
 
 WP-Cron chỉ chạy khi có request, nên cần một OS-level cron bắn vào `wp-cron.php`.
 
@@ -77,7 +77,7 @@ Dùng **WP-CLI** để cron chạy trong process CLI, **không phụ thuộc web
     </dict>
 
     <key>StartInterval</key>
-    <integer>300</integer>
+    <integer>180</integer>
 
     <key>RunAtLoad</key>
     <true/>
@@ -215,7 +215,7 @@ Kỳ vọng: `status=success`, `failed_count=0`.
 | Setting | Mặc định | Ý nghĩa |
 | --- | --- | --- |
 | `auto_sync_enabled` | `1` | Bật/tắt cron import |
-| `sync_interval_minutes` | `15` | Chu kỳ import (tối thiểu 5 phút) |
+| `sync_interval_minutes` | `3` | Chu kỳ import (tối thiểu 3 phút) |
 | `import_post_status` | `draft` | `publish` hoặc `draft` cho sản phẩm tạo mới |
 | `import_images` | `1` | Tải ảnh; khi bật, sản phẩm chỉ **publish sau khi có ảnh** | Tải ảnh về media library (chậm nhất) |
 | `import_max_per_run` | `100` | Số sản phẩm tối đa mỗi nhịp |

@@ -27,8 +27,6 @@ class PostStatusPolicy
             return 'draft';
         }
 
-        $imagesEnabled = !empty($settings['import_images']);
-
-        return ($imagesEnabled && !$imagesReady) ? 'draft' : 'publish';
+        return 'publish';
     }
 }

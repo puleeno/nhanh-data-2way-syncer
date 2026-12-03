@@ -23,7 +23,7 @@ class Defaults
             'webhook_secret' => '',
             'webhook_active' => 1,
             'auto_sync_enabled' => 1,
-            'sync_interval_minutes' => 15,
+            'sync_interval_minutes' => 3,
             'safety_stock_buffer' => 2,
             'auto_price_update' => 1,
             'auto_stock_update' => 1,

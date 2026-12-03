@@ -65,7 +65,7 @@ class SettingsServiceTest extends TestCase
     {
         $input = ['sync_interval_minutes' => 1];
         $clean = $this->service->sanitize($input);
-        $this->assertGreaterThanOrEqual(5, $clean['sync_interval_minutes']);
+        $this->assertGreaterThanOrEqual(3, $clean['sync_interval_minutes']);
     }
 
     public function testTestConnectionReturnsSettings(): void

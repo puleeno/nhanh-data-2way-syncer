@@ -131,7 +131,7 @@ public const STALE_JOB_SECONDS = 900;
             return 0;
         }
         $interval = (int) $interval;
-        return $interval >= 5 ? $interval : 0;
+        return $interval >= 3 ? $interval : 0;
     }
 
     private function scheduleRecurring(int $intervalMinutes): void
@@ -167,6 +167,7 @@ public const STALE_JOB_SECONDS = 900;
      */
     public static function registerRecurrences(array $schedules): array
     {
+        $schedules['nhanh_syncer_3min'] = ['interval' => 3 * 60, 'display' => 'Nhanh Syncer 3 Minutes'];
         $schedules['nhanh_syncer_5min'] = ['interval' => 5 * 60, 'display' => 'Nhanh Syncer 5 Minutes'];
         $schedules['nhanh_syncer_15min'] = ['interval' => 15 * 60, 'display' => 'Nhanh Syncer 15 Minutes'];
         $schedules['nhanh_syncer_30min'] = ['interval' => 30 * 60, 'display' => 'Nhanh Syncer 30 Minutes'];

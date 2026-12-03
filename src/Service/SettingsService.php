@@ -134,7 +134,7 @@ class SettingsService
             'webhook_secret' => $text('webhook_secret'),
             'webhook_active' => $bool('webhook_active'),
             'auto_sync_enabled' => $bool('auto_sync_enabled'),
-            'sync_interval_minutes' => max(5, intval($input['sync_interval_minutes'] ?? 15)),
+            'sync_interval_minutes' => max(3, intval($input['sync_interval_minutes'] ?? 3)),
             'safety_stock_buffer' => max(0, intval($input['safety_stock_buffer'] ?? 0)),
             'auto_price_update' => $bool('auto_price_update'),
             'auto_stock_update' => $bool('auto_stock_update'),
