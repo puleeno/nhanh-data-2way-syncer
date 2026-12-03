@@ -35,7 +35,7 @@ class Defaults
             'import_post_status' => 'draft',
             // Import performance / scoping knobs.
             'import_images' => 1,
-            'import_max_per_run' => 0,
+            'import_max_per_run' => 100,
             'import_max_seconds' => 600,
             // Order import settings
             'auto_order_sync_enabled' => 1,
