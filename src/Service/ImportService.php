@@ -76,7 +76,8 @@ class ImportService
         $prodResult = ['scanned' => 0, 'updated' => 0, 'failed' => 0, 'skipped' => 0, 'deferred' => 0];
 
         $maxSeconds = isset($this->settings()['import_max_seconds']) ? max(10, (int) $this->settings()['import_max_seconds']) : 600;
-        $this->maxProducts = isset($this->settings()['import_max_per_run']) ? max(1, (int) $this->settings()['import_max_per_run']) : 100;
+        $rawMax = isset($this->settings()['import_max_per_run']) ? (int) $this->settings()['import_max_per_run'] : 0;
+        $this->maxProducts = $rawMax > 0 ? $rawMax : PHP_INT_MAX;
         $this->deadline = $started + $maxSeconds;
         $this->detailedLogging = !empty($this->settings()['detailed_import_logging']);
 
