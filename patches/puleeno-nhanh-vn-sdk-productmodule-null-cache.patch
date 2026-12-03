@@ -1,0 +1,11 @@
+--- a/src/Modules/ProductModule.php
++++ b/src/Modules/ProductModule.php
+@@ -940,7 +940,7 @@
+      * @param string $methodName Tên method để tạo entities
+      * @return array Mảng các entities đã được tạo
+      */
+-    private function createEntitiesWithMemoryManagement(array $cachedData, string $methodName): array
++    private function createEntitiesWithMemoryManagement(?array $cachedData, string $methodName): array
+     {
+         if ($cachedData === null) {
+             return [];
