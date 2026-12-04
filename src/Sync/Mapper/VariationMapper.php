@@ -91,7 +91,7 @@ class VariationMapper
                 'regular_price' => $price['regular'],
                 'sale_price' => $price['sale'],
                 'price' => $price['active'],
-                'stock' => $child->inventory->totalForSync(),
+                'stock' => $child->inventory->effectiveStockForSync($child->identity->status),
                 'manage_stock' => true,
                 'status' => $this->statusPolicy->resolve($child, $settings),
                 'attributes' => $attrs,
