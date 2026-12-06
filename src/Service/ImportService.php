@@ -504,7 +504,21 @@ class ImportService
         $http = (new NhanhClientFactory($this->settings()))->httpService();
 
         $state = get_option('nhan_syncer_import_cursor');
-        $next = (is_array($state) && !empty($state['next'])) ? $state['next'] : null;
+        $rawNext = (is_array($state) && !empty($state['next'])) ? $state['next'] : null;
+        // Nhanh returns `paginator.next` as an object (e.g. {"id":48537}), so it
+        // must be stored as JSON. Older versions cast it to a string, which
+        // produced the literal "Array" and made every run fetch page 1 again.
+        $next = null;
+        if (is_array($rawNext)) {
+            $next = $rawNext;
+        } elseif (is_string($rawNext) && $rawNext !== '' && $rawNext !== 'Array') {
+            $decoded = json_decode($rawNext, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $next = $decoded;
+            } elseif (is_numeric($rawNext)) {
+                $next = (int) $rawNext;
+            }
+        }
 
         $total = ['scanned' => 0, 'updated' => 0, 'failed' => 0, 'skipped' => 0, 'deferred' => 0];
         $processed = 0;
@@ -558,7 +572,9 @@ class ImportService
             }
 
             update_option('nhan_syncer_import_cursor', [
-                'next' => $next,
+                'next' => is_scalar($next)
+                    ? (string) $next
+                    : (function_exists('wp_json_encode') ? wp_json_encode($next) : json_encode($next)),
                 'updated_at' => time(),
             ]);
 
