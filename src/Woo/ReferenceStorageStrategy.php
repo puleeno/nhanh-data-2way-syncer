@@ -25,6 +25,11 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
 
             if (!empty($existing)) {
                 $existingId = isset($existing[0]->ID) ? (int) $existing[0]->ID : (int) $existing[0];
+                // Ensure _wp_attached_file is set for WooCommerce display (migrate old attachments)
+                $attachedFile = get_post_meta($existingId, '_wp_attached_file', true);
+                if ($attachedFile === '') {
+                    update_post_meta($existingId, '_wp_attached_file', $url);
+                }
                 return ['id' => $existingId, 'status' => 'existing', 'url' => $url];
             }
         }
@@ -61,6 +66,10 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
             return ['id' => 0, 'status' => 'failed', 'url' => $url];
         }
 
+        // Critical for WooCommerce frontend display:
+        // Set _wp_attached_file meta so wp_get_attachment_url() returns the Nhanh.vn URL
+        // Without this, WooCommerce cannot display the image (featured image / gallery)
+        update_post_meta($attachId, '_wp_attached_file', $url);
         // Store the original URL as meta for future lookups
         update_post_meta($attachId, '_nhanh_image_url', $url);
         update_post_meta($attachId, '_nhanh_storage_mode', 'reference');

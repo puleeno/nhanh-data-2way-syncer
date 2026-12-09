@@ -500,6 +500,16 @@ if (!function_exists('update_post_meta')) {
     }
 }
 
+if (!function_exists('get_post_meta')) {
+    function get_post_meta($post_id, $meta_key = '', $single = false) {
+        if ($meta_key === '') {
+            return $GLOBALS['__wp_post_meta'][$post_id] ?? [];
+        }
+        $value = $GLOBALS['__wp_post_meta'][$post_id][$meta_key] ?? '';
+        return $single ? $value : [$value];
+    }
+}
+
 // ---------------------------------------------------------------------------
 // wpdb: small in-memory SQL-ish mock
 // ---------------------------------------------------------------------------

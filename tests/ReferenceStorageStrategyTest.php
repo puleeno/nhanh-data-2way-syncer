@@ -96,6 +96,8 @@ class ReferenceStorageStrategyTest extends TestCase
         $meta = $GLOBALS['__wp_post_meta'][$attachId];
         $this->assertSame($url, $meta['_nhanh_image_url']);
         $this->assertSame('reference', $meta['_nhanh_storage_mode']);
+        // Critical: _wp_attached_file must be set for WooCommerce frontend display
+        $this->assertSame($url, $meta['_wp_attached_file']);
     }
 
     public function testProcessImageDeduplicatesByUrl(): void
