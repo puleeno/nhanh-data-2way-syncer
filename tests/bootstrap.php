@@ -277,6 +277,7 @@ if (!class_exists('WC_Product')) {
         public function set_image_id($id) { $this->data['image_id'] = (int)$id; return $this; }
         public function get_image_id() { return (int)($this->data['image_id'] ?? 0); }
         public function set_gallery_image_ids($ids) { $this->data['gallery_image_ids'] = $ids; return $this; }
+        public function get_gallery_image_ids() { return $this->data['gallery_image_ids'] ?? []; }
         public function set_images($images) { $this->data['images'] = $images; return $this; }
         public function set_weight($v) { $this->data['weight'] = $v; return $this; }
         public function set_length($v) { $this->data['length'] = $v; return $this; }
@@ -406,6 +407,96 @@ if (!function_exists('wp_set_object_terms')) {
         if (!isset($GLOBALS['__wp_object_terms'][$taxonomy])) $GLOBALS['__wp_object_terms'][$taxonomy] = [];
         $GLOBALS['__wp_object_terms'][$taxonomy][$object_id] = array_values(array_map('intval', (array)$terms));
         return $GLOBALS['__wp_object_terms'][$taxonomy][$object_id];
+    }
+}
+
+if (!function_exists('wp_insert_attachment')) {
+    function wp_insert_attachment($args, $file = false, $parent = 0) {
+        $id = $GLOBALS['__next_attachment_id'] ?? 1000;
+        $GLOBALS['__next_attachment_id'] = $id + 1;
+        $attachment = new stdClass();
+        $attachment->ID = $id;
+        $attachment->post_mime_type = $args['post_mime_type'] ?? 'image/jpeg';
+        $attachment->post_title = $args['post_title'] ?? '';
+        $attachment->post_content = $args['post_content'] ?? '';
+        $attachment->post_status = $args['post_status'] ?? 'inherit';
+        $attachment->post_parent = $args['post_parent'] ?? $parent;
+        $attachment->guid = $args['guid'] ?? '';
+        $GLOBALS['__wp_attachments'][$id] = $attachment;
+        return $id;
+    }
+}
+
+if (!function_exists('wp_update_attachment_metadata')) {
+    function wp_update_attachment_metadata($attachment_id, $data) {
+        if (isset($GLOBALS['__wp_attachments'][$attachment_id])) {
+            $GLOBALS['__wp_attachments'][$attachment_id]->metadata = $data;
+        }
+        return true;
+    }
+}
+
+if (!function_exists('wp_generate_attachment_metadata')) {
+    function wp_generate_attachment_metadata($attachment_id, $file) {
+        return [];
+    }
+}
+
+if (!function_exists('wp_upload_bits')) {
+    function wp_upload_bits($name, $deprecated, $bits, $time = null) {
+        return [
+            'file' => '/tmp/' . $name,
+            'url' => 'http://example.com/wp-content/uploads/' . $name,
+            'error' => false,
+        ];
+    }
+}
+
+if (!function_exists('attachment_url_to_postid')) {
+    function attachment_url_to_postid($url) {
+        foreach ($GLOBALS['__wp_attachments'] ?? [] as $id => $att) {
+            if (isset($att->guid) && $att->guid === $url) {
+                return (int) $id;
+            }
+        }
+        return 0;
+    }
+}
+
+if (!function_exists('get_posts')) {
+    function get_posts($args = []) {
+        $results = [];
+        foreach ($GLOBALS['__wp_attachments'] ?? [] as $id => $att) {
+            $match = true;
+            if (isset($args['post_type']) && $args['post_type'] !== 'attachment') {
+                continue;
+            }
+            // Handle meta query for _nhanh_image_url
+            if (isset($args['meta_key']) && $args['meta_key'] === '_nhanh_image_url' && isset($args['meta_value'])) {
+                $metaValue = $args['meta_value'];
+                // Check if this attachment has the matching meta
+                $postMeta = $GLOBALS['__wp_post_meta'][$id] ?? [];
+                if (!isset($postMeta['_nhanh_image_url']) || $postMeta['_nhanh_image_url'] !== $metaValue) {
+                    continue;
+                }
+            }
+            $results[] = (object) ['ID' => $id];
+        }
+        // Apply posts_per_page limit
+        if (isset($args['posts_per_page']) && count($results) > $args['posts_per_page']) {
+            $results = array_slice($results, 0, $args['posts_per_page']);
+        }
+        return $results;
+    }
+}
+
+if (!function_exists('update_post_meta')) {
+    function update_post_meta($post_id, $meta_key, $meta_value) {
+        if (!isset($GLOBALS['__wp_post_meta'][$post_id])) {
+            $GLOBALS['__wp_post_meta'][$post_id] = [];
+        }
+        $GLOBALS['__wp_post_meta'][$post_id][$meta_key] = $meta_value;
+        return true;
     }
 }
 

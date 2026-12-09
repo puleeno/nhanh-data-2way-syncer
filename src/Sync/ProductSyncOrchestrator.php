@@ -55,6 +55,7 @@ class ProductSyncOrchestrator
         $this->termMaps = $termMaps;
         $this->woo = $woo;
         $this->settings = $settings;
+        $this->woo->setSettings($settings);
         $this->warehouseStocks = $warehouseStocks ?: new WarehouseStockRepository();
         $this->productTerms = $productTerms ?: new ProductTermRepository();
         $this->normalizer = new ProductNormalizer();

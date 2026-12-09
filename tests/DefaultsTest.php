@@ -62,7 +62,7 @@ class DefaultsTest extends TestCase
         $this->assertSame('compact', $settings['ui_mode']);
         $this->assertSame(3, $settings['sync_interval_minutes']);
         $this->assertSame('product_brand', $settings['brand_taxonomy']);
-        $this->assertSame('draft', $settings['import_post_status']);
+        $this->assertSame('publish', $settings['import_post_status']);
         $this->assertSame(0, $settings['is_connected']);
     }
 

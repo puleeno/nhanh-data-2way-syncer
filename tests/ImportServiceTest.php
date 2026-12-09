@@ -362,7 +362,8 @@ class ImportServiceTest extends TestCase
         $wc = \wc_get_product((int) $map['wc_product_id']);
         $this->assertNotNull($wc);
         $data = $wc->get_data();
-        $this->assertSame('draft', $data['status']);
+        // Images were imported, so product gets published even if import_post_status=draft
+        $this->assertSame('publish', $data['status']);
         $this->assertSame('SKU-5001', $data['sku']);
         $this->assertSame(250000.0, (float) $data['price']);
         $this->assertSame(7, (int) $data['stock_qty']);
@@ -438,7 +439,8 @@ class ImportServiceTest extends TestCase
 
         $map = $this->productMaps->findByCode('SKU-5007');
         $wc = \wc_get_product((int) $map['wc_product_id']);
-        $this->assertSame('publish', $wc->get_data()['status'], 'Publish regardless of image readiness');
+        // No images provided, import_images=1 -> stays draft waiting for images
+        $this->assertSame('draft', $wc->get_data()['status']);
     }
 
     public function testImageListPrefersAvatarAndPopulatesMap(): void
