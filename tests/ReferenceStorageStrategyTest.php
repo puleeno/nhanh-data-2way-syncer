@@ -101,6 +101,13 @@ class ReferenceStorageStrategyTest extends TestCase
         // https://example.com/wp-content/uploads/https://pos.nvncdn.com/image.jpg
         // WordPress falls back to GUID (which is the URL) when _wp_attached_file is empty.
         $this->assertArrayNotHasKey('_wp_attached_file', $meta);
+        // Attachment metadata must be set so WooCommerce can display featured/gallery images.
+        // wp_get_attachment_image_src() requires width/height/file in metadata.
+        $this->assertArrayHasKey('_wp_attachment_metadata', $meta);
+        $metadata = $meta['_wp_attachment_metadata'];
+        $this->assertSame($url, $metadata['file']);
+        $this->assertSame(800, $metadata['width']);
+        $this->assertSame(800, $metadata['height']);
     }
 
     public function testProcessImageDeduplicatesByUrl(): void

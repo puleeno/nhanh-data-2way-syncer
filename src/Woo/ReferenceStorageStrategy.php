@@ -32,6 +32,11 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
                 if ($attachedFile !== '' && preg_match('#^https?://#i', $attachedFile)) {
                     delete_post_meta($existingId, '_wp_attached_file');
                 }
+                // Ensure metadata exists for WooCommerce display (fix old attachments)
+                $metadata = get_post_meta($existingId, '_wp_attachment_metadata', true);
+                if (empty($metadata)) {
+                    $this->setAttachmentMetadata($existingId, $url);
+                }
                 return ['id' => $existingId, 'status' => 'existing', 'url' => $url];
             }
         }
@@ -77,6 +82,11 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
         update_post_meta($attachId, '_nhanh_image_url', $url);
         update_post_meta($attachId, '_nhanh_storage_mode', 'reference');
 
+        // Set attachment metadata so WooCommerce can display the image as featured/gallery.
+        // wp_get_attachment_image_src() requires width/height/file in metadata.
+        // Without this, WooCommerce shows placeholder image even though attachment exists.
+        $this->setAttachmentMetadata((int) $attachId, $url);
+
         return ['id' => (int) $attachId, 'status' => 'imported', 'url' => $url];
     }
 
@@ -117,5 +127,37 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
         }
 
         return $filename;
+    }
+
+    /**
+     * Set attachment metadata so WooCommerce can display external images.
+     *
+     * wp_get_attachment_image_src() requires 'file', 'width', 'height' in metadata.
+     * For external URLs, we set file=URL and use default dimensions (800x800).
+     * The actual dimensions don't matter for display - WooCommerce uses the URL directly
+     * when sizes are not generated (external file).
+     */
+    private function setAttachmentMetadata(int $attachId, string $url): void
+    {
+        $metadata = [
+            'width'    => 800,
+            'height'   => 800,
+            'file'     => $url, // External URL - WordPress will use this for src
+            'sizes'    => [],
+            'image_meta' => [
+                'aperture'      => 0,
+                'credit'        => '',
+                'camera'        => '',
+                'caption'       => '',
+                'created_timestamp' => 0,
+                'copyright'     => '',
+                'focal_length'  => 0,
+                'iso'           => 0,
+                'shutter_speed' => 0,
+                'title'         => '',
+                'orientation'   => 0,
+            ],
+        ];
+        update_post_meta($attachId, '_wp_attachment_metadata', $metadata);
     }
 }
