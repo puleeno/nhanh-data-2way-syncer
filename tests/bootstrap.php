@@ -510,6 +510,15 @@ if (!function_exists('get_post_meta')) {
     }
 }
 
+if (!function_exists('delete_post_meta')) {
+    function delete_post_meta($post_id, $meta_key) {
+        if (isset($GLOBALS['__wp_post_meta'][$post_id][$meta_key])) {
+            unset($GLOBALS['__wp_post_meta'][$post_id][$meta_key]);
+        }
+        return true;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // wpdb: small in-memory SQL-ish mock
 // ---------------------------------------------------------------------------

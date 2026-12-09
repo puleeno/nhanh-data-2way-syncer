@@ -25,10 +25,12 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
 
             if (!empty($existing)) {
                 $existingId = isset($existing[0]->ID) ? (int) $existing[0]->ID : (int) $existing[0];
-                // Ensure _wp_attached_file is set for WooCommerce display (migrate old attachments)
+                // Fix old attachments: delete _wp_attached_file if it contains a URL
+                // This ensures wp_get_attachment_url() falls back to GUID (the Nhanh.vn URL)
+                // Setting _wp_attached_file to a full URL causes WordPress to prepend uploads baseurl
                 $attachedFile = get_post_meta($existingId, '_wp_attached_file', true);
-                if ($attachedFile === '') {
-                    update_post_meta($existingId, '_wp_attached_file', $url);
+                if ($attachedFile !== '' && preg_match('#^https?://#i', $attachedFile)) {
+                    delete_post_meta($existingId, '_wp_attached_file');
                 }
                 return ['id' => $existingId, 'status' => 'existing', 'url' => $url];
             }
@@ -66,10 +68,11 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
             return ['id' => 0, 'status' => 'failed', 'url' => $url];
         }
 
-        // Critical for WooCommerce frontend display:
-        // Set _wp_attached_file meta so wp_get_attachment_url() returns the Nhanh.vn URL
-        // Without this, WooCommerce cannot display the image (featured image / gallery)
-        update_post_meta($attachId, '_wp_attached_file', $url);
+        // IMPORTANT: Do NOT set _wp_attached_file to the URL.
+        // WordPress wp_get_attachment_url() prepends uploads baseurl to _wp_attached_file
+        // if it doesn't start with baseurl, resulting in broken URLs like:
+        // https://example.com/wp-content/uploads/https://pos.nvncdn.com/image.jpg
+        // Instead, leave _wp_attached_file empty so WordPress falls back to GUID (our URL).
         // Store the original URL as meta for future lookups
         update_post_meta($attachId, '_nhanh_image_url', $url);
         update_post_meta($attachId, '_nhanh_storage_mode', 'reference');
