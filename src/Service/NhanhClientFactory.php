@@ -14,6 +14,8 @@ use Puleeno\NhanhVn\Client\NhanhClientBuilder;
  */
 class NhanhClientFactory
 {
+    public const API_TIMEOUT_SECONDS = 120;
+
     /** @var array<string,mixed> */
     private $settings;
 
@@ -49,6 +51,7 @@ class NhanhClientFactory
                 'accessToken' => $accessToken,
                 'apiVersion' => '3.0',
                 'oauthService' => 'pos',
+                'timeout' => self::API_TIMEOUT_SECONDS,
             ]);
             return NhanhVnClient::getInstance($config);
         } catch (\Throwable $e) {
@@ -98,6 +101,7 @@ class NhanhClientFactory
                 'accessToken' => $accessToken,
                 'apiVersion' => '3.0',
                 'oauthService' => 'pos',
+                'timeout' => self::API_TIMEOUT_SECONDS,
             ]);
         } catch (\Throwable $e) {
             return null;
@@ -124,6 +128,7 @@ class NhanhClientFactory
                 ->withBusinessId($businessId)
                 ->withAccessToken($accessToken)
                 ->withApiVersion('3.0')
+                ->withTimeout(self::API_TIMEOUT_SECONDS)
                 ->build();
         } catch (\Throwable $e) {
             return null;

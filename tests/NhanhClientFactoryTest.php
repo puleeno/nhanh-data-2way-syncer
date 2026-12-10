@@ -44,4 +44,15 @@ class NhanhClientFactoryTest extends TestCase
         $client = $factory->make();
         $this->assertNull($client);
     }
+
+    public function testApiTimeoutAllowsSlowProductListResponses(): void
+    {
+        $this->assertGreaterThanOrEqual(60, NhanhClientFactory::API_TIMEOUT_SECONDS);
+
+        $factory = new NhanhClientFactory(['app_id' => '123', 'business_id' => '456', 'access_token' => 'token']);
+        $config = $factory->config();
+        if ($config !== null) {
+            $this->assertSame(NhanhClientFactory::API_TIMEOUT_SECONDS, $config->getTimeout());
+        }
+    }
 }

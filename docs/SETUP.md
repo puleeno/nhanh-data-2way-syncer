@@ -83,10 +83,10 @@ Dùng **WP-CLI** để cron chạy trong process CLI, **không phụ thuộc web
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/tmp/nhanh-syncer-cron.out.log</string>
+    <string>/Users/puleeno/Library/Logs/nhanh-syncer-cron.out.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/tmp/nhanh-syncer-cron.err.log</string>
+    <string>/Users/puleeno/Library/Logs/nhanh-syncer-cron.err.log</string>
 
     <key>ProcessType</key>
     <string>Background</string>
@@ -112,7 +112,7 @@ launchctl print gui/$UID_/com.nghesachxua.nhanh-syncer-cron | grep -E "state|run
 Gỡ bỏ:
 
 ```bash
-launchctl bootout gui/$(id -u)/com.nghesachxua.nhan-syncer-cron
+launchctl bootout gui/$(id -u)/com.nghesachxua.nhanh-syncer-cron
 rm ~/Library/LaunchAgents/com.nghesachxua.nhanh-syncer-cron.plist
 ```
 
