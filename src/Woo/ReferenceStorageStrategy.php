@@ -29,13 +29,20 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
                 // This ensures wp_get_attachment_url() falls back to GUID (the Nhanh.vn URL)
                 // Setting _wp_attached_file to a full URL causes WordPress to prepend uploads baseurl
                 $attachedFile = get_post_meta($existingId, '_wp_attached_file', true);
-                if ($attachedFile !== '' && preg_match('#^https?://#i', $attachedFile)) {
+                if ($attachedFile !== '' && preg_match('#^https?://#i', (string) $attachedFile)) {
                     delete_post_meta($existingId, '_wp_attached_file');
                 }
-                // Ensure metadata exists for WooCommerce display (fix old attachments)
                 $metadata = get_post_meta($existingId, '_wp_attachment_metadata', true);
-                if (empty($metadata)) {
-                    $this->setAttachmentMetadata($existingId, $url);
+                $metadataNeedsFix = empty($metadata)
+                    || !is_array($metadata)
+                    || empty($metadata['sizes']['full'])
+                    || empty($metadata['file'])
+                    || (is_string($metadata['file']) && preg_match('#^https?://#i', $metadata['file']));
+                if ($metadataNeedsFix) {
+                    $this->setAttachmentMetadata($existingId, $url, $this->getMimeTypeFromUrl($url));
+                }
+                if (get_post_meta($existingId, '_nhanh_storage_mode', true) !== 'reference') {
+                    update_post_meta($existingId, '_nhanh_storage_mode', 'reference');
                 }
                 return ['id' => $existingId, 'status' => 'existing', 'url' => $url];
             }
@@ -82,10 +89,7 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
         update_post_meta($attachId, '_nhanh_image_url', $url);
         update_post_meta($attachId, '_nhanh_storage_mode', 'reference');
 
-        // Set attachment metadata so WooCommerce can display the image as featured/gallery.
-        // wp_get_attachment_image_src() requires width/height/file in metadata.
-        // Without this, WooCommerce shows placeholder image even though attachment exists.
-        $this->setAttachmentMetadata((int) $attachId, $url);
+        $this->setAttachmentMetadata((int) $attachId, $url, $mimeType);
 
         return ['id' => (int) $attachId, 'status' => 'imported', 'url' => $url];
     }
@@ -129,35 +133,8 @@ class ReferenceStorageStrategy implements ImageStorageStrategyInterface
         return $filename;
     }
 
-    /**
-     * Set attachment metadata so WooCommerce can display external images.
-     *
-     * wp_get_attachment_image_src() requires 'file', 'width', 'height' in metadata.
-     * For external URLs, we set file=URL and use default dimensions (800x800).
-     * The actual dimensions don't matter for display - WooCommerce uses the URL directly
-     * when sizes are not generated (external file).
-     */
-    private function setAttachmentMetadata(int $attachId, string $url): void
+    private function setAttachmentMetadata(int $attachId, string $url, string $mimeType = 'image/jpeg'): void
     {
-        $metadata = [
-            'width'    => 800,
-            'height'   => 800,
-            'file'     => $url, // External URL - WordPress will use this for src
-            'sizes'    => [],
-            'image_meta' => [
-                'aperture'      => 0,
-                'credit'        => '',
-                'camera'        => '',
-                'caption'       => '',
-                'created_timestamp' => 0,
-                'copyright'     => '',
-                'focal_length'  => 0,
-                'iso'           => 0,
-                'shutter_speed' => 0,
-                'title'         => '',
-                'orientation'   => 0,
-            ],
-        ];
-        update_post_meta($attachId, '_wp_attachment_metadata', $metadata);
+        update_post_meta($attachId, '_wp_attachment_metadata', ReferenceImageSupport::buildMetadata($url, $mimeType));
     }
 }

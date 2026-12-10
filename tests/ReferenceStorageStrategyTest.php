@@ -105,9 +105,14 @@ class ReferenceStorageStrategyTest extends TestCase
         // wp_get_attachment_image_src() requires width/height/file in metadata.
         $this->assertArrayHasKey('_wp_attachment_metadata', $meta);
         $metadata = $meta['_wp_attachment_metadata'];
-        $this->assertSame($url, $metadata['file']);
+        $this->assertSame('xyz789.png', $metadata['file']);
         $this->assertSame(800, $metadata['width']);
         $this->assertSame(800, $metadata['height']);
+        $this->assertArrayHasKey('full', $metadata['sizes']);
+        $this->assertSame('xyz789.png', $metadata['sizes']['full']['file']);
+        $this->assertSame(800, $metadata['sizes']['full']['width']);
+        $this->assertSame(800, $metadata['sizes']['full']['height']);
+        $this->assertSame('image/png', $metadata['sizes']['full']['mime-type']);
     }
 
     public function testProcessImageDeduplicatesByUrl(): void
@@ -153,5 +158,31 @@ class ReferenceStorageStrategyTest extends TestCase
 
         // Both should return same attachment (deduplication)
         $this->assertSame($result1['id'], $result2['id']);
+    }
+
+    public function testProcessImageFixesLegacyBrokenAttachmentOnDedup(): void
+    {
+        $url = 'https://pos.nvncdn.com/abc/ps/legacy.jpeg?v=1796126209';
+        $result1 = $this->strategy->processImage($url, 111);
+        $attachId = $result1['id'];
+
+        $GLOBALS['__wp_post_meta'][$attachId]['_wp_attached_file'] = $url;
+        $GLOBALS['__wp_post_meta'][$attachId]['_wp_attachment_metadata'] = [
+            'width'  => 800,
+            'height' => 800,
+            'file'   => $url,
+            'sizes'  => [],
+        ];
+        unset($GLOBALS['__wp_post_meta'][$attachId]['_nhanh_storage_mode']);
+
+        $result2 = $this->strategy->processImage($url, 222);
+
+        $this->assertSame($attachId, $result2['id']);
+        $this->assertSame('existing', $result2['status']);
+        $this->assertArrayNotHasKey('_wp_attached_file', $GLOBALS['__wp_post_meta'][$attachId]);
+        $metadata = $GLOBALS['__wp_post_meta'][$attachId]['_wp_attachment_metadata'];
+        $this->assertSame('legacy.jpeg', $metadata['file']);
+        $this->assertSame('legacy.jpeg', $metadata['sizes']['full']['file']);
+        $this->assertSame('reference', $GLOBALS['__wp_post_meta'][$attachId]['_nhanh_storage_mode']);
     }
 }

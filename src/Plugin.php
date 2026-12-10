@@ -15,6 +15,7 @@ use Puleeno\NhanhVn\Syncer\Repository\SettingsRepository;
 use Puleeno\NhanhVn\Syncer\Service\SettingsService;
 use Puleeno\NhanhVn\Syncer\Service\SyncCronService;
 use Puleeno\NhanhVn\Syncer\Service\SyncStatusResolver;
+use Puleeno\NhanhVn\Syncer\Woo\ReferenceImageSupport;
 use Puleeno\NhanhVn\Syncer\Service\TermTaxonomyResolver;
 
 class Plugin
@@ -51,6 +52,8 @@ class Plugin
 
         // Register custom recurrence intervals for WP cron (like WooCommerce does).
         add_filter('cron_schedules', [SyncCronService::class, 'registerRecurrences']);
+
+        ReferenceImageSupport::register();
 
         // Register the WP cron hook that runs the Nhanh -> WooCommerce import.
         add_action(SyncCronService::HOOK, [$this, 'run_import_job']);

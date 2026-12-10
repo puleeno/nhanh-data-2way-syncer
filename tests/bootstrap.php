@@ -60,7 +60,14 @@ if (!function_exists('add_action')) {
     function add_action($hook, $callback, $priority = 10, $accepted_args = 1) {}
 }
 if (!function_exists('add_filter')) {
-    function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) {}
+    function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) {
+        $GLOBALS['__wp_filters'][$hook][] = [
+            'callback'      => $callback,
+            'priority'      => $priority,
+            'accepted_args' => $accepted_args,
+        ];
+        return true;
+    }
 }
 if (!function_exists('do_action')) {
     function do_action($hook, ...$args) {}
@@ -516,6 +523,24 @@ if (!function_exists('delete_post_meta')) {
             unset($GLOBALS['__wp_post_meta'][$post_id][$meta_key]);
         }
         return true;
+    }
+}
+
+if (!function_exists('get_post')) {
+    function get_post($post = null) {
+        $id = 0;
+        if (is_object($post) && isset($post->ID)) {
+            $id = (int) $post->ID;
+        } elseif (is_numeric($post)) {
+            $id = (int) $post;
+        }
+        if ($id <= 0) {
+            return null;
+        }
+        if (isset($GLOBALS['__wp_attachments'][$id])) {
+            return $GLOBALS['__wp_attachments'][$id];
+        }
+        return $GLOBALS['__wp_posts'][$id] ?? null;
     }
 }
 
