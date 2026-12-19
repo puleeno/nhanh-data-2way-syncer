@@ -197,7 +197,25 @@ class OrderImportService
             try {
                 $response = $client->orders()->search($searchParams);
                 $orders = $response->getOrders();
-                $next = $response->getNext() ?? null;
+                $next = null;
+                if (is_object($response)) {
+                    if (method_exists($response, 'getNext')) {
+                        $next = $response->getNext();
+                    } elseif (method_exists($response, 'getNextCursor')) {
+                        $next = $response->getNextCursor();
+                    } elseif (method_exists($response, 'hasNextPage') && method_exists($response, 'getNextPage') && $response->hasNextPage()) {
+                        $next = $response->getNextPage();
+                    } elseif (method_exists($response, 'toArray')) {
+                        $arr = $response->toArray();
+                        $next = $arr['paginator']['next'] ?? $arr['next'] ?? null;
+                        if (empty($next) && !empty($arr['page']) && !empty($arr['totalPages']) && (int)$arr['page'] < (int)$arr['totalPages']) {
+                            $next = (int)$arr['page'] + 1;
+                        }
+                    }
+                }
+                if ($next === '' || $next === false) {
+                    $next = null;
+                }
             } catch (\Throwable $e) {
                 $this->jobs->log($this->currentJobId, 'order_page', 'error', 'Lỗi gọi API Nhanh', $e->getMessage());
                 $total['failed']++;
@@ -262,15 +280,21 @@ class OrderImportService
                 break;
             }
 
+            $orderId = $this->extractOrderId($order);
+            if ($orderId <= 0) {
+                $failed++;
+                $this->logDetail('order_sync', 'error', 'Lỗi đồng bộ đơn hàng', 'Không xác định được ID đơn hàng Nhanh', '');
+                continue;
+            }
+
             $scanned++;
-            $orderId = $order->getId();
 
             try {
                 // Check if already synced recently
                 $mapped = $this->orderMaps->findByNhanhOrderId((string) $orderId);
                 if ($mapped && !empty($mapped['last_synced_at'])) {
                     $lastSynced = strtotime($mapped['last_synced_at']);
-                    $orderUpdated = $order->getUpdatedAt() ?? 0;
+                    $orderUpdated = $this->extractOrderUpdatedAt($order);
                     if ($orderUpdated && $lastSynced >= $orderUpdated) {
                         $skipped++;
                         continue;
@@ -292,6 +316,61 @@ class OrderImportService
         }
 
         return ['scanned' => $scanned, 'updated' => $updated, 'failed' => $failed, 'skipped' => $skipped, 'deferred' => $deferred];
+    }
+
+    /**
+     * @param mixed $order
+     */
+    private function extractOrderId($order): int
+    {
+        if (is_array($order)) {
+            $id = $order['id'] ?? $order['orderId'] ?? ($order['info']['id'] ?? 0);
+            return (int) $id;
+        }
+        if (is_object($order)) {
+            if (method_exists($order, 'getId')) {
+                $id = $order->getId();
+                if (!empty($id)) return (int) $id;
+            }
+            if (method_exists($order, 'getAttribute')) {
+                $id = $order->getAttribute('id');
+                if (!empty($id)) return (int) $id;
+                $info = $order->getAttribute('info');
+                if (is_array($info) && !empty($info['id'])) return (int) $info['id'];
+            }
+            if (method_exists($order, 'toArray')) {
+                $arr = $order->toArray();
+                if (is_array($arr)) {
+                    $id = $arr['id'] ?? $arr['orderId'] ?? ($arr['info']['id'] ?? 0);
+                    if (!empty($id)) return (int) $id;
+                }
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * @param mixed $order
+     */
+    private function extractOrderUpdatedAt($order): int
+    {
+        if (is_array($order)) {
+            $v = $order['updatedAt'] ?? ($order['info']['updatedAt'] ?? 0);
+            return (int) $v;
+        }
+        if (is_object($order)) {
+            if (method_exists($order, 'getUpdatedAt')) {
+                $v = $order->getUpdatedAt();
+                if (!empty($v)) return (int) $v;
+            }
+            if (method_exists($order, 'getAttribute')) {
+                $v = $order->getAttribute('updatedAt');
+                if (!empty($v)) return (int) $v;
+                $info = $order->getAttribute('info');
+                if (is_array($info) && !empty($info['updatedAt'])) return (int) $info['updatedAt'];
+            }
+        }
+        return 0;
     }
 
     private function getLastSyncedTimestamp(): ?string

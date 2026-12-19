@@ -101,7 +101,7 @@ class OrderSyncOrchestrator
             }
 
             // 6. Update order mapping
-            $this->updateOrderMapping($wcOrderId, $nhanhOrder, $source);
+            $this->updateOrderMapping($wcOrderId, $nhanhOrder, $source, $lineItems);
 
             // 7. Log success
             $this->logSuccess($nhanhOrderId, $wcOrderId, $nhanhOrder, $source, $message);
@@ -121,9 +121,9 @@ class OrderSyncOrchestrator
             'order_sync',
             'success',
             "Order {$message} from Nhanh (source: {$source})",
-            sprintf('Nhanh ID: %s, Code: %s, WC Order: %d', $nhanhOrderId, $nhanhOrder->getCode() ?? '', $wcOrderId),
+            sprintf('Nhanh ID: %s, Code: %s, WC Order: %d', $nhanhOrderId, $this->orderCode($nhanhOrder), $wcOrderId),
             null,
-            (string) ($nhanhOrder->getCode() ?? $nhanhOrderId),
+            (string) ($this->orderCode($nhanhOrder) ?: $nhanhOrderId),
             [
                 'direction' => 'nhanh_to_wc',
                 'wc_order_id' => $wcOrderId,
@@ -155,12 +155,13 @@ class OrderSyncOrchestrator
      */
     private function syncCustomer($nhanhOrder): int
     {
-        $mobile = $nhanhOrder->getCustomerMobile();
-        $name = $nhanhOrder->getCustomerName();
-        $email = $nhanhOrder->getCustomerEmail();
-        $address = $nhanhOrder->getCustomerAddress();
-        $city = $nhanhOrder->getCustomerCity();
-        $district = $nhanhOrder->getCustomerDistrict();
+        $ship = $this->attr($nhanhOrder,'shippingAddress',[]); if(!is_array($ship)) $ship=[];
+        $mobile = $this->attr($nhanhOrder,'customerMobile') ?: ($ship['mobile'] ?? '');
+        $name = $this->attr($nhanhOrder,'customerName') ?: ($ship['name'] ?? '');
+        $email = $this->attr($nhanhOrder,'customerEmail') ?: ($ship['email'] ?? '');
+        $address = $this->attr($nhanhOrder,'customerAddress') ?: ($ship['address'] ?? '');
+        $city = $this->attr($nhanhOrder,'customerCity') ?: ($ship['cityName'] ?? ($ship['city'] ?? ''));
+        $district = $this->attr($nhanhOrder,'customerDistrict') ?: ($ship['districtName'] ?? ($ship['district'] ?? ''));
 
         if (empty($mobile) && empty($email)) {
             return 0; // Guest order
@@ -198,11 +199,11 @@ class OrderSyncOrchestrator
         // Update customer meta with Nhanh data
         if ($customerId > 0 && function_exists('update_user_meta')) {
             if (!empty($name)) {
-                $parts = explode(' ', trim($name), 2);
-                update_user_meta($customerId, 'first_name', $parts[0] ?? '');
-                update_user_meta($customerId, 'last_name', $parts[1] ?? '');
-                update_user_meta($customerId, 'billing_first_name', $parts[0] ?? '');
-                update_user_meta($customerId, 'billing_last_name', $parts[1] ?? '');
+                [$firstName, $lastName] = $this->splitName((string) $name);
+                update_user_meta($customerId, 'first_name', $firstName);
+                update_user_meta($customerId, 'last_name', $lastName);
+                update_user_meta($customerId, 'billing_first_name', $firstName);
+                update_user_meta($customerId, 'billing_last_name', $lastName);
             }
             if (!empty($mobile)) {
                 update_user_meta($customerId, 'billing_phone', $mobile);
@@ -217,7 +218,7 @@ class OrderSyncOrchestrator
                 update_user_meta($customerId, 'billing_state', $district);
             }
             // Store Nhanh customer ID
-            $nhanhCustomerId = $nhanhOrder->getCustomerId();
+            $nhanhCustomerId = $this->attr($nhanhOrder,'customerId') ?: ($this->info($nhanhOrder)['customerId'] ?? null);
             if (!empty($nhanhCustomerId)) {
                 update_user_meta($customerId, '_nhanh_customer_id', (string) $nhanhCustomerId);
             }
@@ -233,7 +234,7 @@ class OrderSyncOrchestrator
      */
     private function resolveOrderItems($nhanhOrder): array
     {
-        $products = $nhanhOrder->getProducts();
+        $products = $this->attr($nhanhOrder,'products',[]); if (is_object($products) && method_exists($products,'toArray')) $products=$products->toArray();
         $lineItems = [];
 
         if (empty($products) || !is_array($products)) {
@@ -245,13 +246,24 @@ class OrderSyncOrchestrator
                 continue;
             }
 
-            $nhanhProductId = isset($item['productId']) ? (string) $item['productId'] : '';
+            $nhanhProductId = isset($item['productId']) ? (string) $item['productId'] : (isset($item['id']) ? (string) $item['id'] : '');
+            // Nhanh v3 uses `code` for the product SKU (no `sku` key).
             $sku = isset($item['sku']) ? (string) $item['sku'] : '';
+            if ($sku === '' && isset($item['code'])) {
+                $sku = (string) $item['code'];
+            }
             $barcode = isset($item['barcode']) ? (string) $item['barcode'] : '';
             $name = isset($item['name']) ? (string) $item['name'] : '';
             $quantity = isset($item['quantity']) ? (int) $item['quantity'] : 1;
             $price = isset($item['price']) ? (float) $item['price'] : 0;
+            if ($price <= 0 && isset($item['priceAfterVAT'])) {
+                $price = (float) $item['priceAfterVAT'];
+            }
             $discount = isset($item['discount']) ? (float) $item['discount'] : 0;
+            if ($discount <= 0 && isset($item['discountAmount'])) {
+                $discount = (float) $item['discountAmount'];
+            }
+            $lineTotal = isset($item['totalAmount']) ? (float) $item['totalAmount'] : ($price - $discount) * $quantity;
             $variantId = isset($item['variantId']) ? (string) $item['variantId'] : '';
 
             $wcProductId = 0;
@@ -309,8 +321,8 @@ class OrderSyncOrchestrator
                 'product_id' => $wcProductId > 0 ? $wcProductId : 0,
                 'variation_id' => $wcVariationId > 0 ? $wcVariationId : 0,
                 'quantity' => $quantity,
-                'subtotal' => ($price - $discount) * $quantity,
-                'total' => ($price - $discount) * $quantity,
+                'subtotal' => $lineTotal,
+                'total' => $lineTotal,
                 'subtotal_tax' => 0,
                 'total_tax' => 0,
                 'name' => $name,
@@ -474,54 +486,54 @@ class OrderSyncOrchestrator
         $this->setOrderAddress($wcOrder, $nhanhOrder, 'billing');
         $this->setOrderAddress($wcOrder, $nhanhOrder, 'shipping');
 
-        // Add line items
+        // Add line items. WooCommerce derives item totals from the product
+        // price, so always overwrite them with Nhanh's actual line amounts.
         foreach ($lineItems as $item) {
-            if ($item['product_id'] > 0) {
+            $product = ($item['product_id'] > 0 && function_exists('wc_get_product'))
+                ? wc_get_product($item['product_id'])
+                : null;
+
+            if ($product) {
                 $wcOrder->add_product(
-                    wc_get_product($item['product_id']),
+                    $product,
                     $item['quantity'],
                     $item['variation_id'] > 0 ? [$item['variation_id']] : []
                 );
             } else {
-                // Add line item without product (custom line item)
-                $wcOrder->add_product(
-                    new \WC_Product_Simple(),
-                    $item['quantity'],
-                    []
-                );
-                // We need to manually set the name/price for custom items
-                $items = $wcOrder->get_items();
-                $lastItem = end($items);
-                if ($lastItem) {
-                    $lastItem->set_name($item['name']);
-                    $lastItem->set_subtotal($item['price']);
-                    $lastItem->set_total($item['price'] * $item['quantity']);
-                    foreach ($item['meta_data'] as $key => $value) {
-                        $lastItem->update_meta_data($key, $value);
-                    }
+                $wcOrder->add_product(new \WC_Product_Simple(), $item['quantity'], []);
+            }
+
+            $items = $wcOrder->get_items();
+            $lastItem = end($items);
+            if ($lastItem) {
+                $lastItem->set_name($item['name']);
+                $lastItem->set_quantity($item['quantity']);
+                $lastItem->set_subtotal($item['total']);
+                $lastItem->set_total($item['total']);
+                foreach ($item['meta_data'] as $key => $value) {
+                    $lastItem->update_meta_data($key, $value);
+                }
+                if (method_exists($lastItem, 'save')) {
                     $lastItem->save();
                 }
             }
         }
 
-        // Set order totals from Nhanh
-        $totalMoney = $nhanhOrder->getCalcTotalMoney() ?? 0;
-        $shipFee = $nhanhOrder->getShipFee() ?? 0;
-        $discount = $nhanhOrder->getMoneyDiscount() ?? 0;
-
-        $wcOrder->set_total($totalMoney);
+        // Set order totals from Nhanh (never let WC recalculate to 0).
+        [$totalMoney, $shipFee, $discount] = $this->resolveTotals($nhanhOrder, $lineItems);
         $wcOrder->set_shipping_total($shipFee);
         $wcOrder->set_discount_total($discount);
+        $wcOrder->set_total($totalMoney);
 
         // Set payment method and status
         $this->setOrderPaymentAndStatus($wcOrder, $nhanhOrder);
 
         // Set Nhanh metadata
-        $wcOrder->update_meta_data('_nhanh_order_id', (string) $nhanhOrder->getId());
-        $wcOrder->update_meta_data('_nhanh_order_code', (string) ($nhanhOrder->getCode() ?? ''));
-        $wcOrder->update_meta_data('_nhanh_order_type', (string) ($nhanhOrder->getType() ?? ''));
-        $wcOrder->update_meta_data('_nhanh_order_status', (string) ($nhanhOrder->getStatusName() ?? ''));
-        $wcOrder->update_meta_data('_nhanh_created_datetime', (string) ($nhanhOrder->getCreatedDateTime() ?? ''));
+        $wcOrder->update_meta_data('_nhanh_order_id', (string) $this->orderId($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_code', (string) $this->orderCode($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_type', (string) $this->orderType($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_status', (string) $this->orderStatusName($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_created_datetime', (string) $this->orderCreatedAt($nhanhOrder));
         $wcOrder->update_meta_data('_nhanh_source', 'nhanh_to_wc');
 
         $wcOrder->save();
@@ -548,18 +560,21 @@ class OrderSyncOrchestrator
         // Note: For order updates, we typically don't replace line items
         // unless it's a full replacement. For now, just update totals and status.
 
-        $totalMoney = $nhanhOrder->getCalcTotalMoney() ?? 0;
-        $shipFee = $nhanhOrder->getShipFee() ?? 0;
-        $discount = $nhanhOrder->getMoneyDiscount() ?? 0;
-
-        $wcOrder->set_total($totalMoney);
+        [$totalMoney, $shipFee, $discount] = $this->resolveTotals($nhanhOrder, $lineItems);
         $wcOrder->set_shipping_total($shipFee);
         $wcOrder->set_discount_total($discount);
+        $wcOrder->set_total($totalMoney);
 
         $this->setOrderPaymentAndStatus($wcOrder, $nhanhOrder);
 
-        $wcOrder->update_meta_data('_nhanh_order_code', (string) ($nhanhOrder->getCode() ?? ''));
-        $wcOrder->update_meta_data('_nhanh_order_status', (string) ($nhanhOrder->getStatusName() ?? ''));
+        // Repair orders created by earlier broken syncs: all Nhanh meta is
+        // rewritten, not just status/code, so empty meta gets backfilled.
+        $wcOrder->update_meta_data('_nhanh_order_id', (string) $this->orderId($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_code', (string) $this->orderCode($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_type', (string) $this->orderType($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_order_status', (string) $this->orderStatusName($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_created_datetime', (string) $this->orderCreatedAt($nhanhOrder));
+        $wcOrder->update_meta_data('_nhanh_source', 'nhanh_to_wc');
         $wcOrder->update_meta_data('_nhanh_last_sync', current_time('mysql', 1));
 
         $wcOrder->save();
@@ -573,22 +588,23 @@ class OrderSyncOrchestrator
     private function setOrderAddress($wcOrder, $nhanhOrder, string $type): void
     {
         $prefix = $type === 'billing' ? 'billing_' : 'shipping_';
-        $name = $nhanhOrder->getCustomerName();
-        $mobile = $nhanhOrder->getCustomerMobile();
-        $email = $nhanhOrder->getCustomerEmail();
-        $address = $nhanhOrder->getCustomerAddress();
-        $city = $nhanhOrder->getCustomerCity();
-        $district = $nhanhOrder->getCustomerDistrict();
+        $ship = $this->attr($nhanhOrder,'shippingAddress',[]); if(!is_array($ship)) $ship=[];
+        $name = $this->attr($nhanhOrder,'customerName') ?: ($ship['name'] ?? '');
+        $mobile = $this->attr($nhanhOrder,'customerMobile') ?: ($ship['mobile'] ?? '');
+        $email = $this->attr($nhanhOrder,'customerEmail') ?: ($ship['email'] ?? '');
+        $address = $this->attr($nhanhOrder,'customerAddress') ?: ($ship['address'] ?? '');
+        $city = $this->attr($nhanhOrder,'customerCity') ?: ($ship['cityName'] ?? ($ship['city'] ?? ''));
+        $district = $this->attr($nhanhOrder,'customerDistrict') ?: ($ship['districtName'] ?? ($ship['district'] ?? ''));
 
         if ($name) {
-            $parts = explode(' ', trim($name), 2);
-            $wcOrder->{"set_{$prefix}first_name"}($parts[0] ?? '');
-            $wcOrder->{"set_{$prefix}last_name"}($parts[1] ?? '');
+            [$firstName, $lastName] = $this->splitName((string) $name);
+            $wcOrder->{"set_{$prefix}first_name"}($firstName);
+            $wcOrder->{"set_{$prefix}last_name"}($lastName);
         }
-        if ($mobile) {
+        if ($mobile && method_exists($wcOrder, "set_{$prefix}phone")) {
             $wcOrder->{"set_{$prefix}phone"}($mobile);
         }
-        if ($email) {
+        if ($email && method_exists($wcOrder, "set_{$prefix}email")) {
             $wcOrder->{"set_{$prefix}email"}($email);
         }
         if ($address) {
@@ -607,10 +623,15 @@ class OrderSyncOrchestrator
      */
     private function setOrderPaymentAndStatus($wcOrder, $nhanhOrder): void
     {
-        $statusCode = $nhanhOrder->getStatusCode();
-        $statusName = $nhanhOrder->getStatusName();
-        $moneyTransfer = $nhanhOrder->getMoneyTransfer() ?? 0;
-        $paymentGateway = $nhanhOrder->getTrafficSourceName() ?? '';
+        $statusCode = $this->orderStatusCode($nhanhOrder);
+        $statusName = $this->orderStatusName($nhanhOrder);
+        $moneyTransfer = $this->orderMoney($nhanhOrder, 'moneyTransfer', 0);
+        $channel = $this->attr($nhanhOrder, 'channel', []);
+        if (is_object($channel) && method_exists($channel, 'toArray')) {
+            $channel = $channel->toArray();
+        }
+        $channelName = is_array($channel) ? (string) ($channel['saleChannel'] ?? '') : '';
+        $paymentGateway = (string) ($this->attr($nhanhOrder, 'trafficSourceName', '') ?: $channelName);
 
         // Map Nhanh status to WC status
         $wcStatus = $this->mapNhanhStatusToWc($statusCode, $statusName);
@@ -632,13 +653,39 @@ class OrderSyncOrchestrator
     /**
      * Map Nhanh order status to WC order status.
      */
-    private function mapNhanhStatusToWc(?string $statusCode, ?string $statusName): string
+    private function mapNhanhStatusToWc($statusCode, ?string $statusName): string
     {
-        if ($statusCode === null) {
+        if ($statusCode === null || $statusCode === '') {
             return 'pending';
         }
+        $statusCode = (string) $statusCode;
 
-        // Common Nhanh status codes
+        // Nhanh v3 uses numeric status codes (see apidocs.nhanh.vn/v3/modelconstant).
+        $numericStatusMap = [
+            '40' => 'processing', // Đã đóng gói
+            '42' => 'processing', // Đang đóng gói
+            '43' => 'on-hold',    // Chờ thu gom
+            '54' => 'pending',    // Đơn mới
+            '55' => 'processing', // Đang xác nhận
+            '56' => 'processing', // Đã xác nhận
+            '57' => 'pending',    // Chờ khách xác nhận
+            '58' => 'cancelled',  // Hãng vận chuyển hủy đơn
+            '59' => 'on-hold',    // Đang chuyển
+            '60' => 'completed',  // Thành công
+            '61' => 'cancelled',  // Thất bại
+            '63' => 'cancelled',  // Khách hủy
+            '64' => 'cancelled',  // Hệ thống hủy
+            '68' => 'cancelled',  // Hết hàng
+            '71' => 'refunded',   // Đang chuyển hoàn
+            '72' => 'refunded',   // Đã chuyển hoàn
+            '73' => 'processing', // Đổi kho xuất hàng
+            '74' => 'refunded',   // Xác nhận hoàn
+        ];
+        if (isset($numericStatusMap[$statusCode])) {
+            return $numericStatusMap[$statusCode];
+        }
+
+        // Legacy/text status codes
         $statusMap = [
             'NEW' => 'pending',
             'PROCESSING' => 'processing',
@@ -674,20 +721,148 @@ class OrderSyncOrchestrator
     /**
      * Update order mapping in database.
      */
-    private function updateOrderMapping(int $wcOrderId, $nhanhOrder, string $source): void
+    private function updateOrderMapping(int $wcOrderId, $nhanhOrder, string $source, array $lineItems = []): void
     {
         global $wpdb;
         $table = Schema::table('order_map');
 
+        [$total] = $this->resolveTotals($nhanhOrder, $lineItems);
+
         $wpdb->replace($table, [
             'wc_order_id' => $wcOrderId,
-            'nhanh_order_id' => (string) $nhanhOrder->getId(),
-            'nhanh_order_code' => (string) ($nhanhOrder->getCode() ?? ''),
+            'nhanh_order_id' => (string) $this->orderId($nhanhOrder),
+            'nhanh_order_code' => (string) $this->orderCode($nhanhOrder),
             'source' => $source,
             'sync_status' => 'synced',
-            'total_amount' => $nhanhOrder->getCalcTotalMoney() ?? 0,
+            'total_amount' => $total,
             'last_synced_at' => current_time('mysql', 1),
             'updated_at' => current_time('mysql', 1),
         ], ['%d', '%s', '%s', '%s', '%s', '%f', '%s', '%s']);
+    }
+
+
+    private function attr($order, string $key, $default = null) {
+        if (is_array($order)) return $order[$key] ?? $default;
+        if (is_object($order) && method_exists($order, 'getAttribute')) {
+            $v = $order->getAttribute($key);
+            return $v !== null ? $v : $default;
+        }
+        if (is_object($order) && method_exists($order, 'toArray')) {
+            $a = $order->toArray();
+            return is_array($a) ? ($a[$key] ?? $default) : $default;
+        }
+        return $default;
+    }
+    private function info($order): array { $i = $this->attr($order,'info',[]); return is_array($i)?$i:[]; }
+    private function orderId($order): int {
+        $id = $this->attr($order,'id'); if (empty($id) && is_object($order) && method_exists($order,'getId')) $id = $order->getId();
+        if (empty($id)) $id = $this->info($order)['id'] ?? 0; return (int)$id;
+    }
+    private function orderCode($order): string {
+        $v = $this->attr($order,'code',''); if (($v===''||$v===null) && is_object($order) && method_exists($order,'getCode')) $v=$order->getCode();
+        if ($v===''||$v===null) { $info=$this->info($order); $v=$info['code'] ?? $info['orderCode'] ?? ''; }
+        if ($v===''||$v===null) {
+            $channel = $this->attr($order,'channel',[]);
+            if (is_object($channel) && method_exists($channel,'toArray')) $channel=$channel->toArray();
+            if (is_array($channel)) $v = $channel['appOrderId'] ?? '';
+        }
+        if ($v===''||$v===null) { $info=$this->info($order); $v=$info['id'] ?? ''; }
+        return (string)($v ?? '');
+    }
+    private function orderType($order): string { $v=$this->attr($order,'type',''); if($v===''||$v===null) $v=$this->info($order)['type'] ?? ''; return (string)($v??''); }
+    private function orderStatusName($order): string {
+        $v=$this->attr($order,'statusName',''); if(($v===''||$v===null) && is_object($order)&&method_exists($order,'getStatusName')) $v=$order->getStatusName();
+        if($v===''||$v===null) { $info=$this->info($order); $v=$info['statusName'] ?? ($info['status'] ?? ''); }
+        if (is_numeric($v)) $v = $this->nhanhStatusLabel((int) $v);
+        return (string)($v ?? '');
+    }
+    /** Human-readable Nhanh v3 numeric order status labels. */
+    private function nhanhStatusLabel(int $status): string {
+        $labels = [
+            40 => 'Đã đóng gói', 42 => 'Đang đóng gói', 43 => 'Chờ thu gom',
+            54 => 'Đơn mới', 55 => 'Đang xác nhận', 56 => 'Đã xác nhận', 57 => 'Chờ khách xác nhận',
+            58 => 'Hãng vận chuyển hủy đơn', 59 => 'Đang chuyển', 60 => 'Thành công', 61 => 'Thất bại',
+            63 => 'Khách hủy', 64 => 'Hệ thống hủy', 68 => 'Hết hàng',
+            71 => 'Đang chuyển hoàn', 72 => 'Đã chuyển hoàn', 73 => 'Đổi kho xuất hàng', 74 => 'Xác nhận hoàn',
+        ];
+        return $labels[$status] ?? (string) $status;
+    }
+    /** Split a full name into WC first/last name without a leading dash from "Shop - Name". */
+    private function splitName(string $name): array {
+        $parts = explode(' ', trim($name), 2);
+        return [trim($parts[0] ?? ''), trim(ltrim($parts[1] ?? '', " -\t"))];
+    }
+    private function orderStatusCode($order) {
+        $v=$this->attr($order,'statusCode',null); if($v===null && is_object($order)&&method_exists($order,'getStatusCode')) $v=$order->getStatusCode();
+        if($v===null) $v=$this->info($order)['status'] ?? null; return $v;
+    }
+    private function orderCreatedAt($order): string {
+        $v=$this->attr($order,'createdDateTime',''); if(($v===''||$v===null) && is_object($order)&&method_exists($order,'getCreatedDateTime')) $v=$order->getCreatedDateTime();
+        if($v===''||$v===null) { $ts=$this->info($order)['createdAt'] ?? null; if($ts) $v=date('Y-m-d H:i:s',(int)$ts); }
+        return (string)($v ?? '');
+    }
+    private function orderMoney($order, string $key, $default=0): float {
+        $v=$this->attr($order,$key,null);
+        if($v===null && is_object($order)) { $m='get'.ucfirst($key); if(method_exists($order,$m)) $v=$order->$m(); }
+        if($v===null) {
+            $info=$this->info($order); $payment=$this->attr($order,'payment',[]); $carrier=$this->attr($order,'carrier',[]);
+            $map=[
+              'calcTotalMoney'=>[$info['calcTotalMoney']??null, is_array($payment)?($payment['codAmount']??($payment['customerAmount']??($payment['amount']??null))):null],
+              'shipFee'=>[$info['shipFee']??null, is_array($carrier)?($carrier['customerShipFee']??($carrier['shipFee']??null)):null],
+              'moneyDiscount'=>[$info['moneyDiscount']??null, is_array($payment) && isset($payment['discount']) && is_array($payment['discount']) ? ($payment['discount']['amount']??null) : null],
+              'moneyTransfer'=>[$info['moneyTransfer']??null, is_array($payment) && isset($payment['transfer']) && is_array($payment['transfer']) ? ($payment['transfer']['amount']??null) : null],
+              'codFee'=>[$info['codFee']??null, is_array($carrier)?($carrier['codFee']??null):null],
+            ];
+            foreach(($map[$key]??[]) as $cand){ if($cand!==null && $cand!==''){ $v=$cand; break; } }
+        }
+        return (float)($v ?? $default);
+    }
+
+    /**
+     * Resolve [total, shipping, discount] from the Nhanh payload.
+     * Payment.codAmount is authoritative in v3; fall back to product lines so
+     * WooCommerce never receives a 0 ₫ total when items exist.
+     */
+    private function resolveTotals($order, array $lineItems = []): array
+    {
+        $shipFee = $this->orderMoney($order, 'shipFee', 0);
+        $discount = $this->orderMoney($order, 'moneyDiscount', 0);
+        $total = $this->orderMoney($order, 'calcTotalMoney', 0);
+
+        if ($total <= 0) {
+            $total = $this->computeTotalFromProducts($order, $shipFee, $discount);
+        }
+        if ($total <= 0) {
+            $sum = 0.0;
+            foreach ($lineItems as $lineItem) {
+                $sum += (float) ($lineItem['total'] ?? $lineItem['price'] ?? 0);
+            }
+            $total = $sum + $shipFee - $discount;
+        }
+        if ($total < 0) {
+            $total = 0;
+        }
+
+        return [$total, $shipFee, $discount];
+    }
+
+    private function computeTotalFromProducts($order, float $shipFee=0, float $discount=0): float {
+        $products = $this->attr($order,'products',[]);
+        if (is_object($products) && method_exists($products,'toArray')) $products = $products->toArray();
+        $sum = 0.0;
+        if (is_array($products)) {
+            foreach ($products as $p) {
+                if (!is_array($p)) continue;
+                $line = $p['totalAmount'] ?? $p['amount'] ?? null;
+                if ($line === null) {
+                    $qty = (float)($p['quantity'] ?? 1);
+                    $price = (float)($p['priceAfterVAT'] ?? $p['price'] ?? $p['displaySalePrice'] ?? 0);
+                    $line = $qty * $price;
+                }
+                $sum += (float)$line;
+            }
+        }
+        $total = $sum + $shipFee - $discount;
+        return $total > 0 ? $total : 0.0;
     }
 }

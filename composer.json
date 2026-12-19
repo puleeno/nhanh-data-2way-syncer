@@ -23,6 +23,10 @@
         "phpunit/phpunit": "^10.3"
     },
     "scripts": {
+        "apply-patches": "bash scripts/apply-patches.sh",
+        "post-autoload-dump": [
+            "@apply-patches"
+        ],
         "test": "phpunit --configuration phpunit.xml",
         "test-coverage": "phpunit --configuration phpunit.xml --coverage-html coverage"
     }

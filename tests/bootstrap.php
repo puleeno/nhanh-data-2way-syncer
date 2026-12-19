@@ -699,6 +699,20 @@ if (!class_exists('wpdb')) {
             return 1;
         }
 
+        public function replace($table, $data, $format = null)
+        {
+            // WordPress REPLACE INTO: upsert by matching key (nhanh_order_id for maps).
+            $key = isset($data['nhanh_order_id']) ? 'nhanh_order_id' : 'id';
+            foreach ($this->tables[$table] ?? [] as $rowKey => $row) {
+                if ((string) ($row[$key] ?? '') === (string) ($data[$key] ?? '')) {
+                    $this->tables[$table][$rowKey] = array_merge($row, $data);
+                    $this->num_rows = 1;
+                    return 1;
+                }
+            }
+            return $this->insert($table, $data);
+        }
+
         public function update($table, $data, $where)
         {
             // Accept both raw scalars (id => 5) and parsed conditions.
@@ -814,6 +828,216 @@ if (!class_exists('wpdb')) {
 }
 
 // ---------------------------------------------------------------------------
+// WooCommerce order + customer stubs (used by order sync tests)
+// ---------------------------------------------------------------------------
+
+if (!class_exists('WC_Product_Simple')) {
+    class WC_Product_Simple extends WC_Product
+    {
+        public function is_type($type) { return $type === 'simple'; }
+    }
+}
+
+if (!class_exists('WC_Order_Item_Product')) {
+    class WC_Order_Item_Product
+    {
+        private $data = [];
+        private $meta = [];
+
+        public function __construct($product = null, $quantity = 1)
+        {
+            $productData = ($product && method_exists($product, 'get_data')) ? $product->get_data() : [];
+            $this->data = [
+                'name' => $productData['name'] ?? '',
+                'quantity' => (int) $quantity,
+                'subtotal' => (float) ($productData['price'] ?? 0) * (int) $quantity,
+                'total' => (float) ($productData['price'] ?? 0) * (int) $quantity,
+            ];
+        }
+
+        public function set_name($v) { $this->data['name'] = $v; return $this; }
+        public function get_name() { return $this->data['name'] ?? ''; }
+        public function set_quantity($v) { $this->data['quantity'] = (int) $v; return $this; }
+        public function get_quantity() { return (int) ($this->data['quantity'] ?? 0); }
+        public function set_subtotal($v) { $this->data['subtotal'] = (float) $v; return $this; }
+        public function get_subtotal() { return (float) ($this->data['subtotal'] ?? 0); }
+        public function set_total($v) { $this->data['total'] = (float) $v; return $this; }
+        public function get_total() { return (float) ($this->data['total'] ?? 0); }
+        public function update_meta_data($k, $v) { $this->meta[$k] = $v; return $this; }
+        public function get_meta($k) { return $this->meta[$k] ?? ''; }
+        public function save() { return true; }
+    }
+}
+
+if (!class_exists('WC_Order')) {
+    class WC_Order
+    {
+        private $id = 0;
+        private $data = [];
+        private $meta = [];
+        /** @var WC_Order_Item_Product[] */
+        private $items = [];
+
+        public function __construct($args = [])
+        {
+            $this->data['customer_id'] = (int) ($args['customer_id'] ?? 0);
+            if (!empty($args['id'])) {
+                $this->id = (int) $args['id'];
+            }
+        }
+
+        public function get_id() { return $this->id; }
+        public function set_id($id) { $this->id = (int) $id; return $this; }
+        public function set_customer_id($v) { $this->data['customer_id'] = (int) $v; return $this; }
+        public function get_customer_id() { return (int) ($this->data['customer_id'] ?? 0); }
+        public function set_status($v) { $this->data['status'] = (string) $v; return $this; }
+        public function get_status() { return $this->data['status'] ?? ''; }
+        public function set_payment_method($v) { $this->data['payment_method'] = (string) $v; return $this; }
+        public function get_payment_method() { return $this->data['payment_method'] ?? ''; }
+        public function set_payment_method_title($v) { $this->data['payment_method_title'] = (string) $v; return $this; }
+        public function get_payment_method_title() { return $this->data['payment_method_title'] ?? ''; }
+
+        public function set_shipping_total($v) { $this->data['shipping_total'] = (float) $v; return $this; }
+        public function get_shipping_total() { return (float) ($this->data['shipping_total'] ?? 0); }
+        public function set_discount_total($v) { $this->data['discount_total'] = (float) $v; return $this; }
+        public function get_discount_total() { return (float) ($this->data['discount_total'] ?? 0); }
+        public function set_total($v) { $this->data['total'] = (float) $v; return $this; }
+        public function get_total() { return (float) ($this->data['total'] ?? 0); }
+        public function calculate_totals() { return $this; }
+
+        public function update_meta_data($k, $v) { $this->meta[$k] = $v; return $this; }
+        public function get_meta($k) { return $this->meta[$k] ?? ''; }
+
+        public function add_product($product, $quantity = 1, $args = [])
+        {
+            $item = new WC_Order_Item_Product($product, $quantity);
+            $this->items[] = $item;
+            return count($this->items);
+        }
+
+        /** @return WC_Order_Item_Product[] */
+        public function get_items() { return $this->items; }
+
+        public function save()
+        {
+            if ($this->id <= 0) {
+                $this->id = (int) $GLOBALS['__next_wc_order_id']++;
+            }
+            $GLOBALS['__wc_orders'][$this->id] = $this;
+            return $this->id;
+        }
+
+        // Explicit setters/getters mirror WC_Order's real API. method_exists()
+        // checks in production code must keep working.
+        public function set_billing_first_name($v) { $this->data['billing_first_name'] = $v; return $this; }
+        public function get_billing_first_name() { return $this->data['billing_first_name'] ?? ''; }
+        public function set_billing_last_name($v) { $this->data['billing_last_name'] = $v; return $this; }
+        public function get_billing_last_name() { return $this->data['billing_last_name'] ?? ''; }
+        public function set_billing_phone($v) { $this->data['billing_phone'] = $v; return $this; }
+        public function get_billing_phone() { return $this->data['billing_phone'] ?? ''; }
+        public function set_billing_email($v) { $this->data['billing_email'] = $v; return $this; }
+        public function get_billing_email() { return $this->data['billing_email'] ?? ''; }
+        public function set_billing_address_1($v) { $this->data['billing_address_1'] = $v; return $this; }
+        public function get_billing_address_1() { return $this->data['billing_address_1'] ?? ''; }
+        public function set_billing_city($v) { $this->data['billing_city'] = $v; return $this; }
+        public function get_billing_city() { return $this->data['billing_city'] ?? ''; }
+        public function set_billing_state($v) { $this->data['billing_state'] = $v; return $this; }
+        public function get_billing_state() { return $this->data['billing_state'] ?? ''; }
+        public function set_shipping_first_name($v) { $this->data['shipping_first_name'] = $v; return $this; }
+        public function get_shipping_first_name() { return $this->data['shipping_first_name'] ?? ''; }
+        public function set_shipping_last_name($v) { $this->data['shipping_last_name'] = $v; return $this; }
+        public function get_shipping_last_name() { return $this->data['shipping_last_name'] ?? ''; }
+        public function set_shipping_phone($v) { $this->data['shipping_phone'] = $v; return $this; }
+        public function get_shipping_phone() { return $this->data['shipping_phone'] ?? ''; }
+        public function set_shipping_email($v) { $this->data['shipping_email'] = $v; return $this; }
+        public function get_shipping_email() { return $this->data['shipping_email'] ?? ''; }
+        public function set_shipping_address_1($v) { $this->data['shipping_address_1'] = $v; return $this; }
+        public function get_shipping_address_1() { return $this->data['shipping_address_1'] ?? ''; }
+        public function set_shipping_city($v) { $this->data['shipping_city'] = $v; return $this; }
+        public function get_shipping_city() { return $this->data['shipping_city'] ?? ''; }
+        public function set_shipping_state($v) { $this->data['shipping_state'] = $v; return $this; }
+        public function get_shipping_state() { return $this->data['shipping_state'] ?? ''; }
+    }
+}
+
+if (!function_exists('wc_create_order')) {
+    function wc_create_order($args = [])
+    {
+        $order = new WC_Order($args);
+        $order->save();
+        return $order;
+    }
+}
+if (!function_exists('wc_get_order')) {
+    function wc_get_order($id) { return $GLOBALS['__wc_orders'][(int) $id] ?? false; }
+}
+if (!function_exists('sanitize_user')) {
+    function sanitize_user($username) { return preg_replace('/[^A-Za-z0-9_.\-@]/', '', (string) $username); }
+}
+if (!class_exists('WP_User')) {
+    class WP_User
+    {
+        public $ID = 0;
+        public function __construct($id) { $this->ID = (int) $id; }
+    }
+}
+if (!function_exists('get_user_by')) {
+    function get_user_by($field, $value)
+    {
+        foreach ($GLOBALS['__wp_users'] ?? [] as $user) {
+            if ($field === 'email' && ($GLOBALS['__wp_user_meta'][$user->ID]['billing_email'] ?? '') === $value) {
+                return $user;
+            }
+            if ($field === 'login' && ($GLOBALS['__wp_user_logins'][$user->ID] ?? '') === $value) {
+                return $user;
+            }
+        }
+        return false;
+    }
+}
+if (!function_exists('get_users')) {
+    function get_users($args = [])
+    {
+        $out = [];
+        $metaKey = $args['meta_key'] ?? '';
+        $metaValue = $args['meta_value'] ?? '';
+        foreach ($GLOBALS['__wp_users'] ?? [] as $user) {
+            if ($metaKey !== '' && ($GLOBALS['__wp_user_meta'][$user->ID][$metaKey] ?? '') !== $metaValue) {
+                continue;
+            }
+            $out[] = $user;
+            if (!empty($args['number']) && count($out) >= (int) $args['number']) {
+                break;
+            }
+        }
+        return $out;
+    }
+}
+if (!function_exists('wc_create_new_customer')) {
+    function wc_create_new_customer($email, $username = '', $password = '')
+    {
+        $id = (int) $GLOBALS['__next_user_id']++;
+        $GLOBALS['__wp_users'][$id] = new WP_User($id);
+        $GLOBALS['__wp_user_logins'][$id] = $username;
+        $GLOBALS['__wp_user_meta'][$id]['billing_email'] = $email;
+        return $id;
+    }
+}
+if (!function_exists('update_user_meta')) {
+    function update_user_meta($userId, $key, $value)
+    {
+        $GLOBALS['__wp_user_meta'][(int) $userId][$key] = $value;
+        return true;
+    }
+}
+if (!function_exists('get_user_meta')) {
+    function get_user_meta($userId, $key, $single = true)
+    {
+        return $GLOBALS['__wp_user_meta'][(int) $userId][$key] ?? ($single ? '' : []);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Global state
 // ---------------------------------------------------------------------------
 
@@ -826,3 +1050,9 @@ $GLOBALS['__next_wc_product_id'] = $GLOBALS['__next_wc_product_id'] ?? 1000;
 $GLOBALS['__wp_terms'] = $GLOBALS['__wp_terms'] ?? [];
 $GLOBALS['__hierarchical_taxonomies'] = $GLOBALS['__hierarchical_taxonomies'] ?? ['product_cat'];
 $GLOBALS['__next_term_id'] = $GLOBALS['__next_term_id'] ?? 100;
+$GLOBALS['__wc_orders'] = $GLOBALS['__wc_orders'] ?? [];
+$GLOBALS['__next_wc_order_id'] = $GLOBALS['__next_wc_order_id'] ?? 5000;
+$GLOBALS['__wp_users'] = $GLOBALS['__wp_users'] ?? [];
+$GLOBALS['__wp_user_meta'] = $GLOBALS['__wp_user_meta'] ?? [];
+$GLOBALS['__wp_user_logins'] = $GLOBALS['__wp_user_logins'] ?? [];
+$GLOBALS['__next_user_id'] = $GLOBALS['__next_user_id'] ?? 10;

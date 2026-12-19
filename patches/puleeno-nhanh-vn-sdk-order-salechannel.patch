@@ -1,0 +1,21 @@
+--- a/src/Entities/Order/Order.php
++++ b/src/Entities/Order/Order.php
+@@ -276,7 +276,17 @@
+         $this->affiliateBonusPercent = $this->getAttribute('affiliateBonusPercent');
+         $this->tags = $this->getAttribute('tags');
+         // Map cả channel và saleChannel
+-        $this->saleChannel = $this->getAttribute('saleChannel') ?: $this->getAttribute('channel');
++        $saleChannel = $this->getAttribute('saleChannel');
++        if ($saleChannel === null || $saleChannel === '' || $saleChannel === []) {
++            $saleChannel = $this->getAttribute('channel');
++        }
++        if (is_array($saleChannel)) {
++            $saleChannel = $saleChannel['id'] ?? $saleChannel['value'] ?? $saleChannel['channelId'] ?? $saleChannel['saleChannel'] ?? null;
++            if (is_array($saleChannel)) {
++                $saleChannel = $saleChannel['id'] ?? $saleChannel['value'] ?? null;
++            }
++        }
++        $this->saleChannel = ($saleChannel === null || $saleChannel === '') ? null : (is_numeric($saleChannel) ? (int) $saleChannel : null);
+         $this->ecomShopId = $this->getAttribute('ecomShopId');
+         $this->couponCode = $this->getAttribute('couponCode');
+         $this->products = $this->getAttribute('products');
