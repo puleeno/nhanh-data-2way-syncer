@@ -128,10 +128,58 @@ class ProductSyncOrchestrator
      */
     private function syncOne(NhanhProduct $p, array $categoryMap, bool $importImages): array
     {
-        if ($this->variationMapper->isVariable($p)) {
-            return $this->syncVariable($p, $categoryMap, $importImages);
+        $lockKey = $this->acquireLock($this->productLockKey($p));
+        if ($lockKey === null) {
+            return ['ok' => false, 'reason' => 'locked'];
         }
-        return $this->syncSimple($p, $categoryMap, $importImages);
+        try {
+            if ($this->variationMapper->isVariable($p)) {
+                return $this->syncVariable($p, $categoryMap, $importImages);
+            }
+            return $this->syncSimple($p, $categoryMap, $importImages);
+        } finally {
+            $this->releaseLock($lockKey);
+        }
+    }
+
+    private function productLockKey(NhanhProduct $p): string
+    {
+        $id = $p->identity->id !== '' ? $p->identity->id : $p->identity->code;
+        if ($id === '') $id = md5(wp_json_encode($p->raw));
+        return 'nhanh_sync_product_' . preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) $id);
+    }
+
+    private function acquireLock(?string $key, int $ttl = 60): ?string
+    {
+        if (!$key) return 'nolock';
+        $token = uniqid('nsp_', true);
+        $stored = ['token' => $token, 'expires' => time() + $ttl];
+        if (function_exists('set_transient') && function_exists('get_transient')) {
+            $existing = get_transient($key);
+            if (is_array($existing) && (int)($existing['expires'] ?? 0) > time()) return null;
+            if (set_transient($key, $stored, $ttl)) {
+                $cur = get_transient($key);
+                if (is_array($cur) && ($cur['token'] ?? '') === $token) return $key . '|' . $token;
+            }
+        }
+        $existing = get_option($key);
+        if (is_array($existing) && (int)($existing['expires'] ?? 0) > time()) return null;
+        update_option($key, $stored, false);
+        $cur = get_option($key);
+        return (is_array($cur) && ($cur['token'] ?? '') === $token) ? ($key . '|' . $token) : null;
+    }
+
+    private function releaseLock(?string $lock): void
+    {
+        if (!$lock || $lock === 'nolock') return;
+        [$key, $token] = array_pad(explode('|', $lock, 2), 2, '');
+        if ($key === '') return;
+        $value = function_exists('get_transient') ? get_transient($key) : false;
+        if (!is_array($value)) $value = get_option($key);
+        if (is_array($value) && ($token === '' || ($value['token'] ?? '') === $token)) {
+            if (function_exists('delete_transient')) delete_transient($key);
+            delete_option($key);
+        }
     }
 
     /**

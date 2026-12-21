@@ -52,6 +52,11 @@ class OrderSyncOrchestrator
             }
         }
 
+        $lockKey = $this->acquireLock('nhanh_sync_order_' . $nhanhOrderId);
+        if ($lockKey === null) {
+            return ['success' => false, 'wc_order_id' => 0, 'message' => 'Order sync already in progress'];
+        }
+
         try {
             // 1. Fetch order details from Nhanh
             $orderResponse = $this->client->orders()->searchById($nhanhOrderId);
@@ -64,7 +69,7 @@ class OrderSyncOrchestrator
 
             $nhanhOrder = $orders[0];
 
-            // 2. Check if already mapped
+            // 2. Check if already mapped (map + WC meta fallback prevents duplicates)
             global $wpdb;
             $table = Schema::table('order_map');
             $existing = $wpdb->get_row($wpdb->prepare(
@@ -73,6 +78,9 @@ class OrderSyncOrchestrator
             ), ARRAY_A);
 
             $wcOrderId = $existing ? (int) $existing['wc_order_id'] : 0;
+            if ($wcOrderId <= 0) {
+                $wcOrderId = $this->findExistingWcOrderId((string) $nhanhOrderId);
+            }
 
             // 3. Sync customer
             $wcCustomerId = $this->syncCustomer($nhanhOrder);
@@ -111,6 +119,8 @@ class OrderSyncOrchestrator
         } catch (\Throwable $e) {
             $this->logError($nhanhOrderId, $e->getMessage());
             return ['success' => false, 'wc_order_id' => 0, 'message' => $e->getMessage()];
+        } finally {
+            $this->releaseLock($lockKey);
         }
     }
 
@@ -725,10 +735,9 @@ class OrderSyncOrchestrator
     {
         global $wpdb;
         $table = Schema::table('order_map');
-
         [$total] = $this->resolveTotals($nhanhOrder, $lineItems);
 
-        $wpdb->replace($table, [
+        $payload = [
             'wc_order_id' => $wcOrderId,
             'nhanh_order_id' => (string) $this->orderId($nhanhOrder),
             'nhanh_order_code' => (string) $this->orderCode($nhanhOrder),
@@ -737,7 +746,78 @@ class OrderSyncOrchestrator
             'total_amount' => $total,
             'last_synced_at' => current_time('mysql', 1),
             'updated_at' => current_time('mysql', 1),
-        ], ['%d', '%s', '%s', '%s', '%s', '%f', '%s', '%s']);
+        ];
+        $formats = ['%d', '%s', '%s', '%s', '%s', '%f', '%s', '%s'];
+
+        $existing = $wpdb->get_row($wpdb->prepare("SELECT id FROM {$table} WHERE nhanh_order_id = %s LIMIT 1", (string) $payload['nhanh_order_id']), ARRAY_A);
+        if (!$existing) {
+            $existing = $wpdb->get_row($wpdb->prepare("SELECT id FROM {$table} WHERE wc_order_id = %d LIMIT 1", $wcOrderId), ARRAY_A);
+        }
+        if ($existing && !empty($existing['id'])) {
+            $wpdb->update($table, $payload, ['id' => (int) $existing['id']], $formats, ['%d']);
+            return;
+        }
+        $payload['created_at'] = current_time('mysql', 1);
+        $wpdb->insert($table, $payload, array_merge($formats, ['%s']));
+    }
+
+    private function findExistingWcOrderId(string $nhanhOrderId): int
+    {
+        global $wpdb;
+        // HPOS meta table
+        $hpos = $wpdb->prefix . 'wc_orders_meta';
+        $id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT order_id FROM {$hpos} WHERE meta_key = '_nhanh_order_id' AND meta_value = %s ORDER BY order_id DESC LIMIT 1",
+            $nhanhOrderId
+        ));
+        if ($id > 0) return $id;
+
+        // Legacy post meta fallback
+        $id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_nhanh_order_id' AND meta_value = %s ORDER BY post_id DESC LIMIT 1",
+            $nhanhOrderId
+        ));
+        return $id > 0 ? $id : 0;
+    }
+
+    private function acquireLock(string $key, int $ttl = 60): ?string
+    {
+        $token = uniqid('nhanh_sync_', true);
+        $expires = time() + max(10, $ttl);
+        $stored = ['token' => $token, 'expires' => $expires];
+        if (function_exists('set_transient') && function_exists('get_transient')) {
+            $existing = get_transient($key);
+            if (is_array($existing) && !empty($existing['expires']) && (int) $existing['expires'] > time()) {
+                return null;
+            }
+            if (set_transient($key, $stored, $ttl)) {
+                $current = get_transient($key);
+                if (is_array($current) && ($current['token'] ?? '') === $token) {
+                    return $key . '|' . $token;
+                }
+            }
+        }
+        // Fallback to option lock.
+        $existing = get_option($key);
+        if (is_array($existing) && !empty($existing['expires']) && (int) $existing['expires'] > time()) {
+            return null;
+        }
+        update_option($key, $stored, false);
+        $current = get_option($key);
+        return (is_array($current) && ($current['token'] ?? '') === $token) ? ($key . '|' . $token) : null;
+    }
+
+    private function releaseLock(?string $lock): void
+    {
+        if (!$lock) return;
+        [$key, $token] = array_pad(explode('|', $lock, 2), 2, '');
+        if ($key === '') return;
+        $value = function_exists('get_transient') ? get_transient($key) : false;
+        if (!is_array($value)) $value = get_option($key);
+        if (is_array($value) && ($token === '' || ($value['token'] ?? '') === $token)) {
+            if (function_exists('delete_transient')) delete_transient($key);
+            delete_option($key);
+        }
     }
 
 

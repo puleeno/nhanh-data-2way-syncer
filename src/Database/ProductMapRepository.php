@@ -28,18 +28,38 @@ class ProductMapRepository
             'updated_at' => $now,
         ], $data);
 
-        $exists = $wpdb->get_var(
-            $wpdb->prepare("SELECT id FROM {$this->table()} WHERE nhanh_code = %s", $payload['nhanh_code'] ?? '')
-        );
+        $existingId = 0;
+        $code = (string) ($payload['nhanh_code'] ?? '');
+        $nhanhId = (string) ($payload['nhanh_id'] ?? '');
+        if ($code !== '') {
+            $existingId = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$this->table()} WHERE nhanh_code = %s LIMIT 1", $code));
+        }
+        if ($existingId <= 0 && $nhanhId !== '') {
+            $existingId = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$this->table()} WHERE nhanh_id = %s LIMIT 1", $nhanhId));
+        }
 
-        if ($exists) {
-            $wpdb->update($this->table(), $payload, ['id' => (int) $exists]);
-            return (int) $exists;
+        if ($existingId > 0) {
+            $wpdb->update($this->table(), $payload, ['id' => $existingId]);
+            return $existingId;
         }
 
         $payload['created_at'] = $now;
         $res = $wpdb->insert($this->table(), $payload);
-        return $res ? (int) $wpdb->insert_id : 0;
+        if ($res) {
+            return (int) $wpdb->insert_id;
+        }
+
+        // Race fallback: another worker inserted first.
+        if ($code !== '') {
+            $existingId = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$this->table()} WHERE nhanh_code = %s LIMIT 1", $code));
+        }
+        if ($existingId <= 0 && $nhanhId !== '') {
+            $existingId = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$this->table()} WHERE nhanh_id = %s LIMIT 1", $nhanhId));
+        }
+        if ($existingId > 0) {
+            $wpdb->update($this->table(), $payload, ['id' => $existingId]);
+        }
+        return $existingId;
     }
 
     /**

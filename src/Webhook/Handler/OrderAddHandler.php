@@ -20,8 +20,11 @@ class OrderAddHandler implements WebhookHandlerInterface
     public function handle(array $event): array
     {
         $payload = $event['data'] ?? [];
-        $orderId = isset($payload['id']) ? (int) $payload['id'] : 0;
-        $orderCode = isset($payload['code']) ? (string) $payload['code'] : '';
+        $orderId = 0;
+        if (is_array($payload)) {
+            $orderId = (int) ($payload['id'] ?? $payload['orderId'] ?? ($payload['info']['id'] ?? 0));
+        }
+        $orderCode = is_array($payload) ? (string) ($payload['code'] ?? ($payload['info']['code'] ?? ($payload['channel']['appOrderId'] ?? ''))) : '';
 
         if ($orderId <= 0) {
             return ['ok' => false, 'error' => 'missing_order_id'];

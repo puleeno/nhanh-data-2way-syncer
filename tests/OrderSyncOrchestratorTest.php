@@ -33,6 +33,8 @@ class OrderSyncOrchestratorTest extends TestCase
         $GLOBALS['__wp_user_meta'] = [];
         $GLOBALS['__wp_user_logins'] = [];
         $GLOBALS['__next_user_id'] = 10;
+        $GLOBALS['__wp_transients'] = [];
+        $GLOBALS['__wp_options'] = [];
 
         $this->client = new class {
             /** @var array<int,array<string,mixed>> */
