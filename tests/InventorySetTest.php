@@ -19,18 +19,18 @@ class InventorySetTest extends TestCase
         $this->assertSame(7, $inv2->totalForSync());
     }
 
-    public function testEffectiveStockForcesOneWhenActiveAndZero(): void
+    public function testEffectiveStockKeepsRealZeroForActiveProduct(): void
     {
         $inv = new InventorySet();
         $inv->available = 0.0;
 
         $this->assertSame(0, $inv->totalForSync());
-        $this->assertSame(1, $inv->effectiveStockForSync(1));
-        $this->assertSame(1, $inv->effectiveStockForSync('1'));
-        $this->assertSame(1, $inv->effectiveStockForSync(true));
+        $this->assertSame(0, $inv->effectiveStockForSync(1));
+        $this->assertSame(0, $inv->effectiveStockForSync('1'));
+        $this->assertSame(0, $inv->effectiveStockForSync(true));
     }
 
-    public function testEffectiveStockKeepsZeroWhenNotActive(): void
+    public function testEffectiveStockKeepsRealZeroForInactiveProduct(): void
     {
         $inv = new InventorySet();
         $inv->available = 0.0;
