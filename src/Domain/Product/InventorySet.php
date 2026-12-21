@@ -29,29 +29,16 @@ class InventorySet
     }
 
     /**
-     * Effective stock used for sync.
+     * Stock value written to WooCommerce.
      *
-     * When the source product is active (Nhanh status = 1) but has zero stock,
-     * force the quantity to 1 so the product stays purchasable (in stock) in Woo.
+     * Always the real Nhanh inventory count. An active product with zero stock
+     * used to be forced to 1 to stay purchasable; that hid the true stock and is
+     * no longer applied. The $status argument is kept only for call compatibility.
      *
-     * @param mixed $status Nhanh product status
+     * @param mixed $status Ignored (kept for backward compatibility).
      */
-    public function effectiveStockForSync($status): int
+    public function effectiveStockForSync($status = null): int
     {
-        $qty = $this->totalForSync();
-        if ($qty === 0 && $this->isActiveStatus($status)) {
-            return 1;
-        }
-        return $qty;
-    }
-
-    /**
-     * @param mixed $status
-     */
-    private function isActiveStatus($status): bool
-    {
-        if (is_bool($status)) return $status;
-        if (is_numeric($status)) return (int) $status === 1;
-        return false;
+        return $this->totalForSync();
     }
 }
