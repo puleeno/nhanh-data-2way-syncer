@@ -69,6 +69,28 @@ class OrderSyncOrchestrator
 
             $nhanhOrder = $orders[0];
 
+            // Resolve the authoritative ID from the fetched payload. Nhanh v3 can
+            // return a different order than requested; dedupe must always use the
+            // real ID or every cron/webhook item creates a duplicate WC order.
+            $resolvedOrderId = $this->orderId($nhanhOrder);
+            if ($resolvedOrderId <= 0) {
+                $this->logError($nhanhOrderId, 'Order payload missing Nhanh ID');
+                return ['success' => false, 'wc_order_id' => 0, 'message' => 'Order payload missing Nhanh ID'];
+            }
+            if ($resolvedOrderId !== $nhanhOrderId) {
+                $this->jobs->log(
+                    $this->jobId > 0 ? $this->jobId : 0,
+                    'order_sync',
+                    'warning',
+                    'Nhanh ID mismatch during order sync',
+                    sprintf('Requested %d but Nhanh returned %d; using the returned ID for dedupe.', $nhanhOrderId, $resolvedOrderId),
+                    null,
+                    (string) $resolvedOrderId,
+                    ['direction' => 'nhanh_to_wc', 'source' => $source]
+                );
+            }
+            $nhanhOrderId = $resolvedOrderId;
+
             // 2. Check if already mapped (map + WC meta fallback prevents duplicates)
             global $wpdb;
             $table = Schema::table('order_map');
