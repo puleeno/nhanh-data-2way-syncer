@@ -1,0 +1,14 @@
+--- a/src/Modules/OrderModule.php
++++ b/src/Modules/OrderModule.php
+@@ -357,6 +357,11 @@
+                         $paginator[$k] = $filters[$k]; unset($filters[$k]);
+                     }
+                 }
++                // Nhanh v3 silently ignores `filters.id`; the supported field is `filters.ids` (array).
++                if (isset($filters['id']) && (int) $filters['id'] > 0) {
++                    $filters['ids'] = [(int) $filters['id']];
++                    unset($filters['id']);
++                }
+                 $payload = [];
+                 if (!empty($filters)) $payload['filters'] = $filters;
+                 if (!empty($paginator)) $payload['paginator'] = $paginator;
