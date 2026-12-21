@@ -298,6 +298,33 @@ class OrderSyncOrchestratorTest extends TestCase
         $this->assertSame('nhanh_to_wc', (string) $wcOrder->get_meta('_nhanh_source'));
     }
 
+    public function testMismatchedReturnedIdDoesNotCreateDuplicateOrders(): void
+    {
+        // Reproduce the Nhanh v3 bug: searchById($requested) returned a different
+        // order (the first item of an unfiltered list). Dedupe must key off the
+        // returned order's real ID so repeated syncs update, never duplicate.
+        $this->client->payloads = [$this->nhanhPayload(['info' => ['id' => 908998776]])];
+
+        $first = $this->orchestrator->syncOrderFromNhanh(907879703, 'unit-test');
+        $this->assertTrue($first['success'], $first['message']);
+
+        $second = $this->orchestrator->syncOrderFromNhanh(907879703, 'unit-test');
+        $this->assertTrue($second['success'], $second['message']);
+
+        $this->assertSame($first['wc_order_id'], $second['wc_order_id']);
+        $this->assertCount(1, $GLOBALS['__wc_orders']);
+
+        $wcOrder = wc_get_order($first['wc_order_id']);
+        $this->assertSame('908998776', (string) $wcOrder->get_meta('_nhanh_order_id'));
+
+        $map = $GLOBALS['wpdb']->get_row(
+            'SELECT * FROM wp_nhanh_sync_order_map WHERE nhanh_order_id = 908998776',
+            ARRAY_A
+        );
+        $this->assertIsArray($map);
+        $this->assertSame($first['wc_order_id'], (int) $map['wc_order_id']);
+    }
+
     public function testGuestOrderWithoutContactStillCreatesOrder(): void
     {
         $result = $this->sync([
