@@ -694,6 +694,9 @@ class ProductSyncOrchestrator
 
     private function writeLog(string $type, string $status, string $title, string $detail = '', ?string $ref = null, array $payload = []): void
     {
+        if (!empty($this->settings['disable_sync_logs'])) {
+            return;
+        }
         if (!$this->jobLogs || $this->jobId <= 0) {
             return;
         }

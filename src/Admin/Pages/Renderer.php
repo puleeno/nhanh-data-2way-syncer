@@ -808,6 +808,7 @@ class Renderer
         $this->field_check('import_images', 'Xử lý ảnh sản phẩm (tạo attachment cho featured image/gallery)', !empty($settings['import_images']));
         $this->field_check('detailed_import_logging', 'Ghi log chi tiết từng sự kiện import (sản phẩm, danh mục, từng ảnh, trạng thái publish)', !empty($settings['detailed_import_logging']));
         $this->field_check('sync_term_names', 'Đồng bộ tên danh mục/thương hiệu từ Nhanh (tắt = giữ tên bạn đã tùy chỉnh)', !empty($settings['sync_term_names']));
+        $this->field_check('disable_sync_logs', 'Tắt ghi log vào bảng nhanh_sync_logs (giúp kiểm soát kích thước DB trên VPS bộ nhớ ít)', !empty($settings['disable_sync_logs']));
         echo '</div><p class="description">Khi bật log chi tiết, hệ thống sẽ ghi nhận từng category/brand/sản phẩm, số lượng ảnh, ảnh nào import thành công/thất bại/đã có, trạng thái publish (draft/publish), WC ID... để debug. Với catalog lớn có thể phát sinh nhiều dòng log. Khi <strong>tắt</strong> “Đồng bộ tên từ Nhanh”, plugin chỉ cập nhật cấu trúc cha/con và ánh xạ — tên, slug, mô tả bạn tự đặt trong WooCommerce được giữ nguyên.</p></section>';
 
         echo '<section class="nhanh-card"><div class="nhanh-card-head"><h3><span class="dashicons dashicons-database"></span> Kiến trúc DB & Tham chiếu WooCommerce</h3><span class="muted">dbDelta · schema v' . esc_html(defined('NHANH_SYNCER_DB_VERSION') ? NHANH_SYNCER_DB_VERSION : 'n/a') . '</span></div>';

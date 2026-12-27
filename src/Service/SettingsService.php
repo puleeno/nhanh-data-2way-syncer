@@ -148,6 +148,7 @@ class SettingsService
             'import_max_seconds' => $import_max_seconds,
             'detailed_import_logging' => $detailed_import_logging,
             'auto_order_sync_enabled' => $auto_order_sync_enabled,
+            'disable_sync_logs' => $flag('disable_sync_logs', 0),
             'order_sync_interval_minutes' => max(3, intval($input['order_sync_interval_minutes'] ?? 15)),
             'order_import_max_per_run' => $clamp('order_import_max_per_run', 0, 0, 500),
             'order_import_max_seconds' => max(10, min(3600, intval($input['order_import_max_seconds'] ?? 300))),

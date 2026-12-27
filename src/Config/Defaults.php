@@ -54,6 +54,8 @@ class Defaults
             'orders_per_page_advanced' => 100,
             'logs_per_page_compact' => 20,
             'logs_per_page_advanced' => 100,
+            // Disable writing to nhanh_sync_logs table to control DB growth on low-memory VPS.
+            'disable_sync_logs' => 0,
             // Image storage mode: 'reference' (default, GUID=URL, no download) | 'local' (download to disk)
             'image_storage_mode' => 'reference',
             'is_connected' => 0,

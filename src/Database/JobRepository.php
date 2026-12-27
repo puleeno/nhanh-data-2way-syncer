@@ -115,6 +115,10 @@ class JobRepository
      */
     public function log(int $jobId, string $type, string $status, string $title, string $detail = '', ?int $durationMs = null, ?string $referenceCode = null, array $extra = []): void
     {
+        // Global kill-switch for sync log writes to control DB growth on low-memory VPS.
+        if (!empty((array) get_option('nhanh_syncer_settings')['disable_sync_logs'] ?? false)) {
+            return;
+        }
         $row = [
             'event_time' => current_time('mysql', 1),
             'direction' => isset($extra['direction']) ? (string) $extra['direction'] : 'nhanh_to_wc',
