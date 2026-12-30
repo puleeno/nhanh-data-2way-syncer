@@ -149,3 +149,21 @@
 @media (max-width: 782px){
   .nhanh-syncer-header-actions .nhanh-sidebar-toggle{width:100%;justify-content:center;}
 }
+
+/* Dashboard widget: Nhanh business connection info */
+.nhanh-dash-widget{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 0 rgba(15,23,42,.02);}
+.nhanh-dash-widget-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.nhanh-dash-widget-head .dashicons{font-size:24px;width:24px;height:24px;color:#059669;background:#ecfdf5;border-radius:8px;padding:6px;}
+.nhanh-dash-widget-head h2{margin:0;font-size:16px;color:#0f172a;}
+.nhanh-dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;}
+.nhanh-dash-kpi{border:1px solid #f1f5f9;border-radius:10px;padding:10px 12px;background:#f8fafc;}
+.nhanh-dash-kpi-label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px;display:block;}
+.nhanh-dash-kpi-value{font-size:15px;font-weight:700;color:#0f172a;word-break:break-all;}
+.nhanh-dash-kpi-value.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;}
+.nhanh-dash-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.nhanh-dash-status{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:-1px;}
+.nhanh-dash-status.ok{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.15);}
+.nhanh-dash-status.bad{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.15);}
+@media (max-width: 782px){
+  .nhanh-dash-grid{grid-template-columns:1fr 1fr;}
+}

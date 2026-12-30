@@ -3,6 +3,7 @@
 namespace Puleeno\NhanhVn\Syncer;
 
 use Puleeno\NhanhVn\Syncer\Admin\Assets;
+use Puleeno\NhanhVn\Syncer\Admin\DashboardWidget;
 use Puleeno\NhanhVn\Syncer\Admin\Menu;
 use Puleeno\NhanhVn\Syncer\Admin\Pages\Renderer;
 use Puleeno\NhanhVn\Syncer\Admin\Settings;
@@ -77,6 +78,7 @@ class Plugin
             $this->menu()->register();
             $this->assets()->register();
             $this->settingsController()->register();
+            $this->dashboardWidget()->register();
         }
     }
 
@@ -173,6 +175,13 @@ class Plugin
     {
         return $this->make('assets', function () {
             return new Assets();
+        });
+    }
+
+    public function dashboardWidget(): DashboardWidget
+    {
+        return $this->make('dashboard_widget', function (Plugin $plugin) {
+            return new DashboardWidget($plugin->settingsService());
         });
     }
 
